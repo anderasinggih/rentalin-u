@@ -84,20 +84,29 @@ return [
             ]) : [],
         ],
 
-        'pgsql' => [
-            'driver' => 'pgsql',
-            'url' => env('DB_URL'),
-            'host' => env('DB_HOST', env('RENTALIN_PGHOST', env('PGHOST', '127.0.0.1'))),
-            'port' => env('DB_PORT', env('PGPORT', '5432')),
-            'database' => env('DB_DATABASE', env('RENTALIN_PGDATABASE', env('PGDATABASE', 'laravel'))),
-            'username' => env('DB_USERNAME', env('RENTALIN_PGUSER', env('PGUSER', 'root'))),
-            'password' => env('DB_PASSWORD', env('RENTALIN_PGPASSWORD', env('PGPASSWORD', ''))),
-            'charset' => env('DB_CHARSET', 'utf8'),
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'search_path' => 'public',
-            'sslmode' => env('DB_SSLMODE', 'require'),
-        ],
+        'pgsql' => (function () {
+            $host = env('DB_HOST', env('RENTALIN_PGHOST_UNPOOLED', env('PGHOST_UNPOOLED', env('RENTALIN_PGHOST', env('PGHOST', '127.0.0.1')))));
+            $sslMode = env('DB_SSLMODE', 'require');
+            if (is_string($host) && str_contains($host, '.neon.tech')) {
+                $endpoint = preg_replace('/-pooler$/', '', explode('.', $host)[0]);
+                $sslMode .= ";options=endpoint={$endpoint}";
+            }
+
+            return [
+                'driver' => 'pgsql',
+                'url' => env('DB_URL'),
+                'host' => $host,
+                'port' => env('DB_PORT', env('PGPORT', '5432')),
+                'database' => env('DB_DATABASE', env('RENTALIN_PGDATABASE', env('PGDATABASE', 'laravel'))),
+                'username' => env('DB_USERNAME', env('RENTALIN_PGUSER', env('PGUSER', 'root'))),
+                'password' => env('DB_PASSWORD', env('RENTALIN_PGPASSWORD', env('PGPASSWORD', ''))),
+                'charset' => env('DB_CHARSET', 'utf8'),
+                'prefix' => '',
+                'prefix_indexes' => true,
+                'search_path' => 'public',
+                'sslmode' => $sslMode,
+            ];
+        })(),
 
         'sqlsrv' => [
             'driver' => 'sqlsrv',
