@@ -1,0 +1,259 @@
+<?php
+
+namespace App\Modules\Booking;
+
+use App\Core\ActivityRecorder;
+use App\Core\BranchContext;
+use App\Http\Controllers\Controller;
+use App\Models\Booking;
+use App\Models\Branch;
+use App\Models\MoneyNote;
+use App\Models\Unit;
+use App\Models\Voucher;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class BookingController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $startParam = $request->query('start');
+        $windowStart = $startParam ? Carbon::parse($startParam)->startOfDay() : now()->subDay()->startOfDay();
+        $windowEnd = $windowStart->copy()->addDays(7);
+
+        $days = collect(range(0, 6))->map(fn (int $i) => $windowStart->copy()->addDays($i));
+
+        $units = BranchContext::applyScope(Unit::query()->with('branch')->orderBy('branch_id')->orderBy('name'))->get();
+
+        $calendarBookings = BranchContext::applyScope(
+            Booking::query()
+                ->where('status', '!=', 'cancelled')
+                ->where('pickup_at', '<', $windowEnd)
+                ->where('return_at', '>', $windowStart)
+                ->orderBy('pickup_at')
+        )->get()->groupBy('unit_id');
+
+        $statusFilter = $request->query('status', 'open');
+        $search = trim((string) $request->query('q', ''));
+
+        $bookingsQuery = BranchContext::applyScope(
+            Booking::query()->with(['branch', 'unit', 'voucher'])
+        );
+
+        if ($statusFilter === 'open') {
+            $bookingsQuery->whereIn('status', ['booked', 'active']);
+        } elseif (in_array($statusFilter, ['booked', 'active', 'returned', 'cancelled'], true)) {
+            $bookingsQuery->where('status', $statusFilter);
+        }
+
+        if ($search !== '') {
+            $bookingsQuery->where(function ($q) use ($search) {
+                $q->where('customer_name', 'like', "%{$search}%")
+                    ->orWhere('customer_phone', 'like', "%{$search}%")
+                    ->orWhereHas('unit', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
+            });
+        }
+
+        $bookings = $bookingsQuery->orderBy('pickup_at')->get();
+
+        $allReadyUnits = BranchContext::applyScope(
+            Unit::query()->where('status', 'ready')->orderBy('name')
+        )->get();
+
+        $vouchers = Voucher::query()
+            ->with('branches:id,name')
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->get()
+            ->map(fn (Voucher $v) => [
+                'id' => $v->id,
+                'code' => $v->code,
+                'name' => $v->name,
+                'discount_type' => $v->discount_type,
+                'discount_value' => $v->discount_value,
+                'max_discount' => $v->max_discount,
+                'min_duration_hours' => $v->min_duration_hours,
+                'quota' => $v->quota,
+                'used_count' => $v->used_count,
+                'apply_all_branches' => $v->apply_all_branches,
+                'branch_ids' => $v->branches->pluck('id')->all(),
+                'label' => $v->valueLabel(),
+            ]);
+
+        return view('bookings.index', [
+            'days' => $days,
+            'windowStart' => $windowStart,
+            'windowEnd' => $windowEnd,
+            'units' => $units,
+            'calendarBookings' => $calendarBookings,
+            'bookings' => $bookings,
+            'statusFilter' => $statusFilter,
+            'search' => $search,
+            'readyUnitsJson' => $allReadyUnits->map(fn (Unit $u) => [
+                'id' => $u->id,
+                'branch_id' => $u->branch_id,
+                'name' => $u->name,
+                'daily_rate' => $u->daily_rate,
+            ])->values(),
+            'vouchersJson' => $vouchers->values(),
+            'branches' => Branch::query()->orderBy('name')->get(),
+            'activeBranchId' => BranchContext::activeBranchId(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'branch_id' => ['nullable', 'exists:branches,id'],
+            'unit_id' => ['required', 'exists:units,id'],
+            'voucher_id' => ['nullable', 'exists:vouchers,id'],
+            'customer_name' => ['required', 'string', 'max:150'],
+            'customer_phone' => ['nullable', 'string', 'max:30'],
+            'pickup_at' => ['required', 'date'],
+            'return_at' => ['required', 'date', 'after:pickup_at'],
+            'daily_rate' => ['required', 'integer', 'min:0'],
+            'raw_text' => ['nullable', 'string'],
+            'auto_cash' => ['nullable', 'boolean'],
+            'payment_method' => ['nullable', 'in:QRIS,Tunai,Transfer'],
+        ]);
+
+        $unit = Unit::query()->findOrFail($data['unit_id']);
+        $user = Auth::user();
+
+        if ($user->isAdminToko() && $unit->branch_id !== $user->branch_id) {
+            abort(403, 'Unit bukan milik cabang Anda.');
+        }
+
+        $pickupAt = Carbon::parse($data['pickup_at']);
+        $returnAt = Carbon::parse($data['return_at']);
+
+        // Relational schedule overlap check
+        $conflict = Booking::query()
+            ->where('unit_id', $unit->id)
+            ->whereIn('status', ['booked', 'active'])
+            ->where('pickup_at', '<', $returnAt)
+            ->where('return_at', '>', $pickupAt)
+            ->first();
+
+        if ($conflict) {
+            return back()
+                ->withErrors(['unit_id' => "Jadwal bentrok dengan pesanan {$conflict->customer_name} ({$conflict->pickup_at->format('d M H:i')} - {$conflict->return_at->format('d M H:i')})."])
+                ->withInput();
+        }
+
+        $hours = max(1, (int) round($pickupAt->diffInMinutes($returnAt) / 60));
+        $dailyRate = (int) $data['daily_rate'];
+        $subtotal = (int) (round((($dailyRate / 24) * $hours) / 500) * 500);
+        $discount = 0;
+        $appliedVoucher = null;
+
+        if (! empty($data['voucher_id'])) {
+            $voucher = Voucher::query()->with('branches:id')->find($data['voucher_id']);
+            if ($voucher && $voucher->appliesToBranch($unit->branch_id)) {
+                $calc = $voucher->calculateDiscount($subtotal, $dailyRate, $hours);
+                if ($calc > 0) {
+                    $discount = $calc;
+                    $appliedVoucher = $voucher;
+                    $voucher->increment('used_count');
+                }
+            }
+        }
+
+        $total = max(0, $subtotal - $discount);
+        $branchCode = strtolower($unit->branch?->code ?? 'rn');
+        $token = 'inv-'.$branchCode.'-'.Str::lower(Str::random(8));
+
+        $booking = Booking::create([
+            'invoice_token' => $token,
+            'branch_id' => $unit->branch_id,
+            'unit_id' => $unit->id,
+            'voucher_id' => $appliedVoucher?->id,
+            'created_by' => $user->id,
+            'customer_name' => trim($data['customer_name']),
+            'customer_phone' => $data['customer_phone'] ? trim($data['customer_phone']) : null,
+            'pickup_at' => $pickupAt,
+            'return_at' => $returnAt,
+            'daily_rate' => $dailyRate,
+            'subtotal' => $subtotal,
+            'discount_amount' => $discount,
+            'total_amount' => $total,
+            'status' => 'booked',
+            'raw_text' => $data['raw_text'] ?? null,
+        ]);
+
+        if ($request->boolean('auto_cash') && $total > 0) {
+            MoneyNote::create([
+                'branch_id' => $unit->branch_id,
+                'booking_id' => $booking->id,
+                'created_by' => $user->id,
+                'type' => 'income',
+                'amount' => $total,
+                'payment_method' => $data['payment_method'] ?? 'QRIS',
+                'trans_date' => now()->toDateString(),
+                'note' => "Sewa {$unit->name} - {$booking->customer_name}".($appliedVoucher ? " ({$appliedVoucher->code})" : ''),
+            ]);
+        }
+
+        ActivityRecorder::record(
+            'booking.created',
+            "Membuat pesanan {$booking->customer_name} ({$unit->name}) total Rp ".number_format($total, 0, ',', '.'),
+            $unit->branch_id
+        );
+
+        return redirect()->route('bookings.index')->with('status', "Pesanan {$booking->customer_name} tersimpan.");
+    }
+
+    public function updateStatus(Request $request, Booking $booking): RedirectResponse
+    {
+        $user = Auth::user();
+        if ($user->isAdminToko() && $booking->branch_id !== $user->branch_id) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'status' => ['required', 'in:booked,active,returned,cancelled'],
+        ]);
+
+        $booking->update(['status' => $data['status']]);
+        $labels = ['booked' => 'Booking', 'active' => 'Sedang Disewa', 'returned' => 'Selesai Dikembalikan', 'cancelled' => 'Dibatalkan'];
+        $statusLabel = $labels[$data['status']] ?? $data['status'];
+
+        ActivityRecorder::record(
+            'booking.status',
+            "Mengubah status pesanan {$booking->customer_name} ({$booking->unit?->name}) menjadi {$statusLabel}",
+            $booking->branch_id
+        );
+
+        return back()->with('status', "Status {$booking->customer_name} diperbarui ke {$statusLabel}.");
+    }
+
+    public function destroy(Booking $booking): RedirectResponse
+    {
+        $user = Auth::user();
+        if ($user->isAdminToko() && $booking->branch_id !== $user->branch_id) {
+            abort(403);
+        }
+
+        $desc = "Menghapus pesanan {$booking->customer_name} ({$booking->unit?->name})";
+        $branchId = $booking->branch_id;
+        $booking->delete();
+
+        ActivityRecorder::record('booking.deleted', $desc, $branchId);
+
+        return back()->with('status', 'Pesanan dihapus.');
+    }
+
+    public function publicInvoice(string $token): View
+    {
+        $booking = Booking::query()
+            ->with(['branch', 'unit', 'voucher'])
+            ->where('invoice_token', $token)
+            ->firstOrFail();
+
+        return view('invoice.show', ['booking' => $booking]);
+    }
+}

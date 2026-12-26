@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@source "../**/*.blade.php";
+@source "../**/*.js";
+@source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php";
+@source "../../storage/framework/views/*.php";
+
+@plugin "daisyui";
+
+[data-theme="rentalin-dark"] {
+    color-scheme: dark;
+    --color-base-100: #0a0a0c;
+    --color-base-200: #131317;
+    --color-base-300: #1e1e24;
+    --color-base-content: #f5f5f7;
+    --color-primary: #2563eb;
+    --color-primary-content: #ffffff;
+    --color-secondary: #27272f;
+    --color-secondary-content: #f5f5f7;
+    --color-accent: #eab308;
+    --color-accent-content: #0a0a0c;
+    --color-neutral: #26262e;
+    --color-neutral-content: #f5f5f7;
+    --color-info: #0284c7;
+    --color-info-content: #ffffff;
+    --color-success: #16a34a;
+    --color-success-content: #ffffff;
+    --color-warning: #eab308;
+    --color-warning-content: #0a0a0c;
+    --color-error: #dc2626;
+    --color-error-content: #ffffff;
+    --radius-selector: 9999px;
+    --radius-field: 0.625rem;
+    --radius-box: 1rem;
+    --border: 1px;
+    --depth: 0;
+    --noise: 0;
+}
+
+[data-theme="rentalin-light"] {
+    color-scheme: light;
+    --color-base-100: #ffffff;
+    --color-base-200: #f6f6f8;
+    --color-base-300: #e5e5ec;
+    --color-base-content: #111113;
+    --color-primary: #1d4ed8;
+    --color-primary-content: #ffffff;
+    --color-secondary: #e4e4e7;
+    --color-secondary-content: #111113;
+    --color-accent: #ca8a04;
+    --color-accent-content: #ffffff;
+    --color-neutral: #18181b;
+    --color-neutral-content: #ffffff;
+    --color-info: #0369a1;
+    --color-info-content: #ffffff;
+    --color-success: #15803d;
+    --color-success-content: #ffffff;
+    --color-warning: #eab308;
+    --color-warning-content: #111113;
+    --color-error: #dc2626;
+    --color-error-content: #ffffff;
+    --radius-selector: 9999px;
+    --radius-field: 0.625rem;
+    --radius-box: 1rem;
+    --border: 1px;
+    --depth: 0;
+    --noise: 0;
+}
+
+html, body, input, select, textarea, button, table {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+}
+
+html, body {
+    overflow-x: clip;
+}
+
+.ios-tabbar {
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+.cal-scroll::-webkit-scrollbar {
+    height: 6px;
+}
+
+.cal-scroll::-webkit-scrollbar-thumb {
+    background: var(--color-base-300);
+    border-radius: 9999px;
+}
+
+.table :where(thead tr, tbody tr, tfoot tr) {
+    border-bottom-color: var(--color-base-300) !important;
+}
+
+.table :where(th, td) {
+    border-color: var(--color-base-300);
+}
+
+@media print {
+    body {
+        background: #ffffff !important;
+        color: #111113 !important;
+    }
+    .no-print {
+        display: none !important;
+    }
+}

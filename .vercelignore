@@ -1,0 +1,9 @@
+/vendor
+/node_modules
+/database/*.sqlite
+/.env
+/.git
+/storage/logs/*
+/tests
+prototype.html
+PRD.md

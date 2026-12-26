@@ -1,0 +1,564 @@
+@extends('layouts.app')
+
+@section('title', 'Pesanan — Rentalin')
+
+@section('content')
+  @php
+    $totalSeconds = max(1, $windowStart->diffInSeconds($windowEnd));
+    $dayMap = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    $prevStart = $windowStart->copy()->subDays(3)->toDateString();
+    $nextStart = $windowStart->copy()->addDays(3)->toDateString();
+    $todayStart = now()->subDay()->toDateString();
+  @endphp
+
+  <!-- KALENDER GANTT MENYAMBUNG -->
+  <section class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <h1 class="text-lg font-bold mr-2">Jadwal Unit</h1>
+        <a href="{{ route('bookings.index', ['start' => $prevStart, 'status' => $statusFilter, 'q' => $search]) }}" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Sebelumnya</a>
+        <a href="{{ route('bookings.index', ['start' => $todayStart, 'status' => $statusFilter, 'q' => $search]) }}" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Hari Ini</a>
+        <a href="{{ route('bookings.index', ['start' => $nextStart, 'status' => $statusFilter, 'q' => $search]) }}" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Berikutnya</a>
+        <span class="text-xs opacity-60 ml-1 hidden sm:inline">
+          {{ $days->first()->format('d M') }} – {{ $days->last()->format('d M Y') }}
+        </span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="hidden sm:flex items-center gap-2 text-xs">
+          <span class="badge badge-xs badge-warning font-semibold">Booking</span>
+          <span class="badge badge-xs badge-primary font-semibold">Disewa</span>
+          <span class="badge badge-xs badge-neutral">Selesai</span>
+        </div>
+        <button onclick="openBookingModal()" class="btn btn-sm btn-primary rounded-full px-4 whitespace-nowrap">
+          Tambah Pesanan
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto cal-scroll">
+        <div class="min-w-[840px]">
+          <!-- Header Tanggal -->
+          <div class="flex bg-base-100 border-b border-base-300 text-xs font-semibold">
+            <div class="w-48 shrink-0 px-3.5 py-2.5 border-r border-base-300">Unit</div>
+            <div class="flex-1 grid grid-cols-7">
+              @foreach($days as $day)
+                <div class="px-2 py-2.5 text-center border-r border-base-300 last:border-r-0 {{ $day->isToday() ? 'bg-primary text-primary-content' : 'opacity-75' }}">
+                  {{ $dayMap[$day->dayOfWeek] }} {{ $day->format('d M') }}
+                </div>
+              @endforeach
+            </div>
+          </div>
+
+          <!-- Baris Unit -->
+          @forelse($units as $unit)
+            @if($unit->status === 'maintenance')
+              <div class="flex border-b border-base-300 last:border-b-0 min-h-[48px]">
+                <div class="w-48 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-1">
+                  <span class="truncate" title="{{ $unit->name }}">{{ $unit->name }}</span>
+                  @if($activeBranchId === null && $unit->branch)
+                    <span class="text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
+                  @endif
+                </div>
+                <div class="flex-1 bg-base-100 flex items-center justify-center text-xs opacity-50">Maintenance</div>
+              </div>
+            @else
+              @php
+                $unitBookings = $calendarBookings->get($unit->id, collect());
+                $laneEnds = [];
+                $placed = [];
+
+                foreach ($unitBookings as $b) {
+                    $lane = -1;
+                    foreach ($laneEnds as $idx => $endTime) {
+                        if ($endTime->lte($b->pickup_at)) {
+                            $lane = $idx;
+                            $laneEnds[$idx] = $b->return_at;
+                            break;
+                        }
+                    }
+                    if ($lane === -1) {
+                        $lane = count($laneEnds);
+                        $laneEnds[] = $b->return_at;
+                    }
+
+                    $clampedStart = $b->pickup_at->lt($windowStart) ? $windowStart : $b->pickup_at;
+                    $clampedEnd = $b->return_at->gt($windowEnd) ? $windowEnd : $b->return_at;
+                    $leftPct = ($windowStart->diffInSeconds($clampedStart) / $totalSeconds) * 100;
+                    $widthPct = max(3, ($clampedStart->diffInSeconds($clampedEnd) / $totalSeconds) * 100);
+
+                    $placed[] = [
+                        'booking' => $b,
+                        'lane' => $lane,
+                        'left' => $leftPct,
+                        'width' => $widthPct,
+                        'clipLeft' => $b->pickup_at->lt($windowStart),
+                        'clipRight' => $b->return_at->gt($windowEnd),
+                    ];
+                }
+
+                $rowHeight = max(50, count($placed) ? (count($laneEnds) * 36) + 12 : 50);
+              @endphp
+
+              <div class="flex border-b border-base-300 last:border-b-0" style="min-height: {{ $rowHeight }}px;">
+                <div class="w-48 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-1">
+                  <span class="truncate" title="{{ $unit->name }}">{{ $unit->name }}</span>
+                  @if($activeBranchId === null && $unit->branch)
+                    <span class="text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
+                  @endif
+                </div>
+                <div class="flex-1 relative">
+                  <!-- Background Grid Harian -->
+                  <div class="absolute inset-0 grid grid-cols-7">
+                    @foreach($days as $day)
+                      <div
+                        onclick="openBookingModal({{ $unit->branch_id }}, {{ $unit->id }}, '{{ $day->format('Y-m-d') }}T10:00', '{{ $day->format('Y-m-d') }}T22:00')"
+                        class="border-r border-base-300 last:border-r-0 hover:bg-base-100 cursor-pointer transition-colors"
+                        title="Klik untuk tambah pesanan {{ $unit->name }} pada {{ $day->format('d M') }}"
+                      ></div>
+                    @endforeach
+                  </div>
+
+                  <!-- Foreground Continuous Bars -->
+                  @foreach($placed as $item)
+                    @php
+                      $b = $item['booking'];
+                      $barClass = $b->status === 'active'
+                          ? 'bg-primary text-primary-content'
+                          : ($b->status === 'returned' ? 'bg-base-100 text-base-content border border-base-300 opacity-75' : 'bg-warning text-warning-content');
+                      $roundClass = ($item['clipLeft'] ? 'rounded-l-none' : 'rounded-l-lg') . ' ' . ($item['clipRight'] ? 'rounded-r-none' : 'rounded-r-lg');
+                      $topPx = 6 + ($item['lane'] * 36);
+                    @endphp
+                    <a
+                      href="{{ $b->publicInvoiceUrl() }}"
+                      target="_blank"
+                      style="left: {{ number_format($item['left'], 3, '.', '') }}%; width: {{ number_format($item['width'], 3, '.', '') }}%; top: {{ $topPx }}px; height: 30px;"
+                      class="absolute z-10 px-2.5 flex items-center justify-between gap-2 overflow-hidden text-xs {{ $barClass }} {{ $roundClass }}"
+                      title="{{ $b->customer_name }} ({{ $b->pickup_at->format('d M H:i') }} – {{ $b->return_at->format('d M H:i') }})"
+                    >
+                      <span class="font-bold truncate">{{ $b->customer_name }}</span>
+                      <span class="text-[10px] opacity-90 whitespace-nowrap hidden sm:inline">{{ $b->pickup_at->format('H:i') }}–{{ $b->return_at->format('H:i') }}</span>
+                    </a>
+                  @endforeach
+                </div>
+              </div>
+            @endif
+          @empty
+            <div class="py-8 text-center text-xs opacity-60">Belum ada unit pada cabang ini.</div>
+          @endforelse
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DAFTAR PESANAN -->
+  <section class="space-y-3">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-1">
+        @foreach(['open' => 'Aktif', 'booked' => 'Belum Diambil', 'active' => 'Sedang Disewa', 'returned' => 'Selesai'] as $key => $label)
+          <a href="{{ route('bookings.index', ['start' => $windowStart->toDateString(), 'status' => $key, 'q' => $search]) }}"
+             class="btn btn-xs rounded-full whitespace-nowrap {{ $statusFilter === $key ? 'btn-primary' : 'btn-ghost' }}">
+            {{ $label }}
+          </a>
+        @endforeach
+      </div>
+
+      <form method="GET" action="{{ route('bookings.index') }}" class="flex gap-1.5">
+        <input type="hidden" name="start" value="{{ $windowStart->toDateString() }}" />
+        <input type="hidden" name="status" value="{{ $statusFilter }}" />
+        <input name="q" value="{{ $search }}" type="search" placeholder="Cari nama atau unit..." class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-60 px-4" />
+      </form>
+    </div>
+
+    <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="table table-sm">
+          <thead class="bg-base-100 border-b border-base-300 text-xs opacity-70">
+            <tr>
+              <th>Nama</th>
+              <th>Unit</th>
+              <th>Pengambilan</th>
+              <th>Pengembalian</th>
+              <th>Voucher</th>
+              <th class="text-right">Total</th>
+              <th>Status</th>
+              <th class="text-right"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-base-300">
+            @forelse($bookings as $b)
+              <tr>
+                <td>
+                  <div class="font-semibold text-sm">{{ $b->customer_name }}</div>
+                  @if($b->customer_phone)
+                    <div class="text-xs opacity-55">{{ $b->customer_phone }}</div>
+                  @endif
+                </td>
+                <td class="text-sm">
+                  {{ $b->unit?->name ?? '-' }}
+                  @if($activeBranchId === null && $b->branch)
+                    <span class="text-xs opacity-50 ml-1">({{ $b->branch->name }})</span>
+                  @endif
+                </td>
+                <td class="text-xs sm:text-sm whitespace-nowrap">{{ $b->pickup_at->format('d M, H:i') }}</td>
+                <td class="text-xs sm:text-sm whitespace-nowrap">{{ $b->return_at->format('d M, H:i') }}</td>
+                <td class="text-xs">
+                  @if($b->voucher)
+                    <span class="badge badge-xs badge-neutral font-semibold">{{ $b->voucher->code }}</span>
+                  @else
+                    -
+                  @endif
+                </td>
+                <td class="text-right whitespace-nowrap">
+                  <div class="text-sm font-bold">Rp {{ number_format($b->total_amount, 0, ',', '.') }}</div>
+                  @if($b->discount_amount > 0)
+                    <div class="text-[11px] text-success">Hemat Rp {{ number_format($b->discount_amount, 0, ',', '.') }}</div>
+                  @endif
+                </td>
+                <td>
+                  @if($b->status === 'booked')
+                    <span class="badge badge-sm badge-warning font-semibold">Booking</span>
+                  @elseif($b->status === 'active')
+                    <span class="badge badge-sm badge-primary font-semibold">Disewa</span>
+                  @else
+                    <span class="badge badge-sm badge-neutral">Selesai</span>
+                  @endif
+                </td>
+                <td class="text-right">
+                  <div class="inline-flex items-center gap-1">
+                    <a href="{{ $b->publicInvoiceUrl() }}" target="_blank" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Invoice</a>
+                    <a href="{{ $b->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-xs btn-success rounded-full whitespace-nowrap">WA</a>
+
+                    @if($b->status === 'booked')
+                      <form method="POST" action="{{ route('bookings.status', $b) }}">
+                        @csrf @method('PATCH')
+                        <input type="hidden" name="status" value="active" />
+                        <button type="submit" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">Diambil</button>
+                      </form>
+                    @elseif($b->status === 'active')
+                      <form method="POST" action="{{ route('bookings.status', $b) }}">
+                        @csrf @method('PATCH')
+                        <input type="hidden" name="status" value="returned" />
+                        <button type="submit" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">Kembali</button>
+                      </form>
+                    @endif
+
+                    <form method="POST" action="{{ route('bookings.destroy', $b) }}" onsubmit="return confirm('Hapus pesanan ini?')">
+                      @csrf @method('DELETE')
+                      <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-60 hover:opacity-100">Hapus</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            @empty
+              <tr>
+                <td colspan="8" class="text-center py-8 text-xs opacity-50">Tidak ada pesanan.</td>
+              </tr>
+            @endforelse
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL PESANAN BARU + PARSING TEKS WA + RINCIAN TOTAL -->
+  <dialog id="bookingModal" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box max-w-md bg-base-200 border border-base-300 p-5 rounded-3xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-base">Pesanan Baru</h3>
+        <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+      </div>
+
+      <form method="POST" action="{{ route('bookings.store') }}" class="space-y-3">
+        @csrf
+
+        <!-- Parser Teks WhatsApp -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs opacity-70">Paste teks WhatsApp (opsional)</span>
+            <button type="button" onclick="fillWaSample()" class="btn btn-xs btn-ghost rounded-full">Contoh WA</button>
+          </div>
+          <textarea id="waPasteBox" name="raw_text" rows="3" oninput="parseWaText(this.value)" placeholder="Tempel chat pesanan dari WA..." class="textarea bg-base-100 border border-base-300 rounded-2xl w-full text-xs leading-relaxed"></textarea>
+        </div>
+
+        @if(auth()->user()->isOwner() && $activeBranchId === null)
+          <div>
+            <label class="text-xs opacity-60 pl-1">Cabang</label>
+            <select id="bfBranch" name="branch_id" onchange="syncBranchDropdowns()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
+              @foreach($branches as $br)
+                <option value="{{ $br->id }}">{{ $br->name }}</option>
+              @endforeach
+            </select>
+          </div>
+        @else
+          <input id="bfBranch" type="hidden" name="branch_id" value="{{ $activeBranchId ?? auth()->user()->branch_id }}" />
+        @endif
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs opacity-60 pl-1">Nama Penyewa</label>
+            <input id="bfName" name="customer_name" type="text" required placeholder="Nama penyewa" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">No. WhatsApp</label>
+            <input id="bfPhone" name="customer_phone" type="tel" placeholder="0812xxxxxxxx" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+        </div>
+
+        <div>
+          <label class="text-xs opacity-60 pl-1">Unit</label>
+          <select id="bfUnit" name="unit_id" onchange="onUnitChange()" required class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs opacity-60 pl-1">Pengambilan</label>
+            <input id="bfPickup" name="pickup_at" type="datetime-local" onchange="recalcSummary()" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">Pengembalian</label>
+            <input id="bfReturn" name="return_at" type="datetime-local" onchange="recalcSummary()" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs opacity-60 pl-1">Tarif / 24 Jam (Rp)</label>
+            <input id="bfRate" name="daily_rate" type="number" min="0" step="5000" oninput="recalcSummary()" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">Voucher Promo</label>
+            <select id="bfVoucher" name="voucher_id" onchange="recalcSummary()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+          </div>
+        </div>
+
+        <!-- Rincian Hitungan Live -->
+        <div class="bg-base-100 border border-base-300 rounded-2xl p-3.5 space-y-1.5 text-xs">
+          <div class="flex justify-between">
+            <span class="opacity-60">Durasi Sewa</span>
+            <span id="sumDuration" class="font-medium">-</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="opacity-60">Subtotal</span>
+            <span id="sumSubtotal" class="font-medium">Rp 0</span>
+          </div>
+          <div id="sumDiscountRow" class="flex justify-between text-success hidden">
+            <span id="sumDiscountLabel">Voucher</span>
+            <span id="sumDiscountVal" class="font-semibold">- Rp 0</span>
+          </div>
+          <div id="sumVoucherNote" class="text-[11px] text-warning hidden"></div>
+          <div class="flex justify-between items-baseline pt-2 mt-1 border-t border-base-300">
+            <span class="font-bold text-sm">Total Bayar</span>
+            <span id="sumTotal" class="font-bold text-base">Rp 0</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <label class="flex items-center gap-2 cursor-pointer text-xs">
+            <input name="auto_cash" value="1" type="checkbox" checked class="checkbox checkbox-xs checkbox-primary" />
+            <span>Catat ke Keuangan</span>
+          </label>
+          <select name="payment_method" class="select select-xs bg-base-100 border border-base-300 rounded-full">
+            <option value="QRIS">QRIS</option>
+            <option value="Tunai">Tunai</option>
+            <option value="Transfer">Transfer</option>
+          </select>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="document.getElementById('bookingModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
+          <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
+        </div>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+@endsection
+
+@push('scripts')
+<script>
+  const READY_UNITS = @json($readyUnitsJson);
+  const ACTIVE_VOUCHERS = @json($vouchersJson);
+
+  function fmtRp(n) {
+    return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+  }
+
+  function openBookingModal(branchId = null, unitId = null, pickup = null, ret = null) {
+    document.getElementById('waPasteBox').value = '';
+    document.getElementById('bfName').value = '';
+    document.getElementById('bfPhone').value = '';
+
+    const brEl = document.getElementById('bfBranch');
+    if (branchId && brEl.tagName === 'SELECT') brEl.value = String(branchId);
+
+    const now = new Date();
+    const pad = v => String(v).padStart(2, '0');
+    const toLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    document.getElementById('bfPickup').value = pickup || toLocal(new Date(now.getTime() + 60 * 60000));
+    document.getElementById('bfReturn').value = ret || toLocal(new Date(now.getTime() + 25 * 60 * 60000));
+
+    syncBranchDropdowns(unitId);
+    document.getElementById('bookingModal').showModal();
+  }
+
+  function syncBranchDropdowns(selectedUnitId = null) {
+    const branchId = Number(document.getElementById('bfBranch').value);
+    const units = READY_UNITS.filter(u => u.branch_id === branchId);
+    const uSel = document.getElementById('bfUnit');
+    uSel.innerHTML = units.map(u => `<option value="${u.id}" ${Number(selectedUnitId) === u.id ? 'selected' : ''}>${u.name}</option>`).join('');
+
+    const eligible = ACTIVE_VOUCHERS.filter(v => {
+      if (v.quota !== null && v.used_count >= v.quota) return false;
+      return v.apply_all_branches || (v.branch_ids || []).includes(branchId);
+    });
+    document.getElementById('bfVoucher').innerHTML = `<option value="">Tanpa Voucher</option>` +
+      eligible.map(v => `<option value="${v.id}">${v.code} — ${v.name} (${v.label})</option>`).join('');
+
+    onUnitChange();
+  }
+
+  function onUnitChange() {
+    const uId = Number(document.getElementById('bfUnit').value);
+    const u = READY_UNITS.find(x => x.id === uId);
+    if (u) document.getElementById('bfRate').value = u.daily_rate || 0;
+    recalcSummary();
+  }
+
+  function recalcSummary() {
+    const pVal = document.getElementById('bfPickup').value;
+    const rVal = document.getElementById('bfReturn').value;
+    const rate = Math.max(0, Number(document.getElementById('bfRate').value || 0));
+    const vId = Number(document.getElementById('bfVoucher').value || 0);
+    const vc = ACTIVE_VOUCHERS.find(v => v.id === vId);
+
+    if (!pVal || !rVal || new Date(rVal) <= new Date(pVal)) {
+      document.getElementById('sumDuration').textContent = '-';
+      document.getElementById('sumSubtotal').textContent = 'Rp 0';
+      document.getElementById('sumTotal').textContent = 'Rp 0';
+      document.getElementById('sumDiscountRow').classList.add('hidden');
+      document.getElementById('sumVoucherNote').classList.add('hidden');
+      return;
+    }
+
+    const hours = Math.max(1, Math.round((new Date(rVal) - new Date(pVal)) / 3600000));
+    const subtotal = Math.round(((rate / 24) * hours) / 500) * 500;
+    let discount = 0;
+    let note = '';
+
+    if (vc) {
+      if (vc.min_duration_hours && hours < vc.min_duration_hours) {
+        note = `Voucher ${vc.code} butuh minimal sewa ${vc.min_duration_hours} jam (saat ini ${hours} jam).`;
+      } else if (vc.discount_type === 'fixed') {
+        discount = Math.min(subtotal, vc.discount_value);
+      } else if (vc.discount_type === 'percent') {
+        discount = Math.round(subtotal * (vc.discount_value / 100));
+        if (vc.max_discount) discount = Math.min(discount, vc.max_discount);
+      } else if (vc.discount_type === 'free_duration') {
+        const freeH = Math.min(hours, vc.discount_value);
+        discount = Math.round(((rate / 24) * freeH) / 500) * 500;
+      }
+    }
+
+    const total = Math.max(0, subtotal - discount);
+    const daysTxt = hours >= 24 ? ` (${(hours / 24).toFixed(hours % 24 === 0 ? 0 : 1)} hari)` : '';
+
+    document.getElementById('sumDuration').textContent = `${hours} jam${daysTxt}`;
+    document.getElementById('sumSubtotal').textContent = fmtRp(subtotal);
+    document.getElementById('sumTotal').textContent = fmtRp(total);
+
+    const dRow = document.getElementById('sumDiscountRow');
+    if (vc && discount > 0) {
+      dRow.classList.remove('hidden');
+      document.getElementById('sumDiscountLabel').textContent = `Voucher (${vc.code})`;
+      document.getElementById('sumDiscountVal').textContent = `- ${fmtRp(discount)}`;
+    } else {
+      dRow.classList.add('hidden');
+    }
+
+    const nEl = document.getElementById('sumVoucherNote');
+    if (note) {
+      nEl.textContent = note;
+      nEl.classList.remove('hidden');
+    } else {
+      nEl.classList.add('hidden');
+    }
+  }
+
+  function fillWaSample() {
+    const sample = `Nama Lengkap : Rina Amelia\nNo.WA Aktif : 081299887766\nTanggal & Jam Pengambilan : 27 Desember / 13.00 WIB\nTanggal & Jam Pengembalian : 29 Desember / 13.00 WIB\nUnit yang di sewa : iPhone 13 Pink\nVoucher : MAHASISWA20`;
+    document.getElementById('waPasteBox').value = sample;
+    parseWaText(sample);
+  }
+
+  function parseIndoDateTime(raw) {
+    if (!raw) return null;
+    const clean = raw.toLowerCase().replace(/wib|wita|wit/g, '').trim();
+    const months = {
+      januari: 1, jan: 1, februari: 2, feb: 2, maret: 3, mar: 3, april: 4, apr: 4, mei: 5,
+      juni: 6, jun: 6, juli: 7, jul: 7, agustus: 8, agu: 8, ags: 8, september: 9, sep: 9,
+      oktober: 10, okt: 10, november: 11, nov: 11, desember: 12, des: 12, dec: 12
+    };
+    let y = new Date().getFullYear(), m = null, d = null;
+    const num = clean.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+    if (num) {
+      d = Number(num[1]); m = Number(num[2]);
+      if (num[3]) y = num[3].length === 2 ? 2000 + Number(num[3]) : Number(num[3]);
+    } else {
+      const w = clean.match(/(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?/);
+      if (w && months[w[2]]) {
+        d = Number(w[1]); m = months[w[2]];
+        if (w[3]) y = Number(w[3]);
+      }
+    }
+    let hh = 10, mm = 0;
+    const tail = clean.includes('/') && !num ? clean.split('/').pop() : clean;
+    const tm = tail.match(/(\d{1,2})[:\.](\d{2})\s*$/m) || tail.match(/(?:jam|\s)(\d{1,2})[:\.](\d{2})/);
+    if (tm) { hh = Math.min(23, Number(tm[1])); mm = Math.min(59, Number(tm[2])); }
+    if (!d || !m) return null;
+    const p = v => String(v).padStart(2, '0');
+    return `${y}-${p(m)}-${p(d)}T${p(hh)}:${p(mm)}`;
+  }
+
+  function parseWaText(text) {
+    if (!text || !text.trim()) return;
+    const mName = text.match(/nama(?:\s+lengkap|\s+penyewa)?\s*[:=]\s*(.+)/i);
+    if (mName) document.getElementById('bfName').value = mName[1].trim();
+
+    const mPhone = text.match(/(?:no\.?\s*wa(?:\s*aktif)?|whatsapp|no\.?\s*hp)\s*[:=]\s*(.+)/i);
+    if (mPhone) document.getElementById('bfPhone').value = mPhone[1].trim();
+
+    const mPickup = text.match(/(?:tanggal\s*&?\s*jam\s*pengambilan|pengambilan|tgl\s*ambil|ambil)\s*[:=]\s*(.+)/i);
+    if (mPickup) { const dt = parseIndoDateTime(mPickup[1]); if (dt) document.getElementById('bfPickup').value = dt; }
+
+    const mReturn = text.match(/(?:tanggal\s*&?\s*jam\s*pengembalian|pengembalian|tgl\s*kembali|kembali)\s*[:=]\s*(.+)/i);
+    if (mReturn) { const dt = parseIndoDateTime(mReturn[1]); if (dt) document.getElementById('bfReturn').value = dt; }
+
+    const mUnit = text.match(/(?:unit(?:\s+yang\s+di\s*sewa)?|tipe(?:\s+hp|\s+iphone)?|hp)\s*[:=]\s*(.+)/i);
+    if (mUnit) {
+      const tokens = mUnit[1].toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+      const branchId = Number(document.getElementById('bfBranch').value);
+      let best = null, bestScore = 0;
+      READY_UNITS.filter(u => u.branch_id === branchId).forEach(u => {
+        const low = u.name.toLowerCase();
+        let score = 0;
+        tokens.forEach(t => { if (low.includes(t)) score += t.length >= 2 ? 3 : 1; });
+        if (score > bestScore) { bestScore = score; best = u; }
+      });
+      if (best) document.getElementById('bfUnit').value = best.id;
+    }
+
+    const mVoucher = text.match(/(?:voucher|kode\s*voucher|promo)\s*[:=]\s*(.+)/i);
+    if (mVoucher) {
+      const q = mVoucher[1].toLowerCase().trim();
+      const opts = Array.from(document.getElementById('bfVoucher').options);
+      const hit = opts.find(o => o.value && o.text.toLowerCase().includes(q));
+      if (hit) document.getElementById('bfVoucher').value = hit.value;
+    }
+
+    onUnitChange();
+  }
+</script>
+@endpush

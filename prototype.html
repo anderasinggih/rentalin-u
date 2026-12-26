@@ -1,0 +1,2372 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="rentalin-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Rentalin" />
+  <title>Rentalin</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+  <link rel="manifest" href='data:application/manifest+json,{"name":"Rentalin","short_name":"Rentalin","display":"standalone","start_url":".","background_color":"#0a0a0c","theme_color":"#0a0a0c"}' />
+
+  <style>
+    [data-theme="rentalin-dark"] {
+      color-scheme: dark;
+      --color-base-100: #0a0a0c;
+      --color-base-200: #131317;
+      --color-base-300: #1e1e24;
+      --color-base-content: #f5f5f7;
+      --color-primary: #2563eb;
+      --color-primary-content: #ffffff;
+      --color-secondary: #27272f;
+      --color-secondary-content: #f5f5f7;
+      --color-accent: #eab308;
+      --color-accent-content: #0a0a0c;
+      --color-neutral: #26262e;
+      --color-neutral-content: #f5f5f7;
+      --color-info: #0284c7;
+      --color-info-content: #ffffff;
+      --color-success: #16a34a;
+      --color-success-content: #ffffff;
+      --color-warning: #eab308;
+      --color-warning-content: #0a0a0c;
+      --color-error: #dc2626;
+      --color-error-content: #ffffff;
+      --radius-selector: 9999px;
+      --radius-field: 0.625rem;
+      --radius-box: 1rem;
+      --border: 1px;
+      --depth: 0;
+      --noise: 0;
+    }
+
+    [data-theme="rentalin-light"] {
+      color-scheme: light;
+      --color-base-100: #ffffff;
+      --color-base-200: #f6f6f8;
+      --color-base-300: #e5e5ec;
+      --color-base-content: #111113;
+      --color-primary: #1d4ed8;
+      --color-primary-content: #ffffff;
+      --color-secondary: #e4e4e7;
+      --color-secondary-content: #111113;
+      --color-accent: #ca8a04;
+      --color-accent-content: #ffffff;
+      --color-neutral: #18181b;
+      --color-neutral-content: #ffffff;
+      --color-info: #0369a1;
+      --color-info-content: #ffffff;
+      --color-success: #15803d;
+      --color-success-content: #ffffff;
+      --color-warning: #eab308;
+      --color-warning-content: #111113;
+      --color-error: #dc2626;
+      --color-error-content: #ffffff;
+      --radius-selector: 9999px;
+      --radius-field: 0.625rem;
+      --radius-box: 1rem;
+      --border: 1px;
+      --depth: 0;
+      --noise: 0;
+    }
+
+    html, body, input, select, textarea, button, table {
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .cal-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .cal-scroll::-webkit-scrollbar-thumb {
+      background: var(--color-base-300);
+      border-radius: 9999px;
+    }
+
+    /* Haluskan garis antar row tabel agar tidak terlalu terang/putih */
+    .table :where(thead tr, tbody tr, tfoot tr) {
+      border-bottom-color: var(--color-base-300) !important;
+    }
+    .table :where(th, td) {
+      border-color: var(--color-base-300);
+    }
+
+    /* Mode Print khusus Invoice agar hasil cetak bersih di kertas/PDF */
+    @media print {
+      body > *:not(#invoiceModal) {
+        display: none !important;
+      }
+      #invoiceModal {
+        position: static !important;
+        display: block !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: none !important;
+        overflow: visible !important;
+      }
+      #invoiceModal .modal-box {
+        background: #ffffff !important;
+        color: #111113 !important;
+        border: none !important;
+        box-shadow: none !important;
+        max-width: 100% !important;
+        padding: 16px !important;
+      }
+      #invoiceModal .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-base-100 text-base-content min-h-screen pb-20 md:pb-12">
+
+  <!-- HEADER RAPI & ANTI KEPOTONG -->
+  <header class="sticky top-0 z-30 bg-base-100 border-b border-base-300">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-5 shrink-0">
+        <span class="font-bold text-lg tracking-tight whitespace-nowrap">Rentalin</span>
+
+        <nav class="hidden md:flex items-center gap-1">
+          <button data-nav="pesanan" onclick="App.switchMenu('pesanan')" class="btn btn-sm rounded-full btn-primary whitespace-nowrap">Pesanan</button>
+          <button data-nav="unit" onclick="App.switchMenu('unit')" class="btn btn-sm rounded-full btn-ghost whitespace-nowrap">Unit &amp; Voucher</button>
+          <button data-nav="keuangan" onclick="App.switchMenu('keuangan')" class="btn btn-sm rounded-full btn-ghost whitespace-nowrap">Keuangan</button>
+          <button data-nav="rekap" onclick="App.switchMenu('rekap')" class="btn btn-sm rounded-full btn-ghost whitespace-nowrap">Rekap</button>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <select id="accountSelect" class="select select-sm bg-base-200 border border-base-300 rounded-full font-medium w-32 sm:w-40 shrink-0"></select>
+
+        <select id="branchFilter" class="select select-sm bg-base-200 border border-base-300 rounded-full font-medium w-32 sm:w-36 shrink-0"></select>
+        <span id="lockedBranchBadge" class="badge badge-neutral hidden font-medium px-3 py-3 whitespace-nowrap shrink-0"></span>
+
+        <button id="btnMasterModal" onclick="AuthModule.openModal()" class="btn btn-sm btn-ghost rounded-full hidden lg:inline-flex whitespace-nowrap shrink-0">
+          Cabang &amp; Akun
+        </button>
+
+        <!-- In-Web Notification: 1 string utuh + whitespace-nowrap agar tidak pernah kepotong -->
+        <div class="dropdown dropdown-end shrink-0">
+          <div tabindex="0" role="button" id="notifTriggerBtn" class="btn btn-sm rounded-full whitespace-nowrap flex-nowrap shrink-0 px-3.5">
+            Notif (0)
+          </div>
+          <div tabindex="0" class="dropdown-content bg-base-200 z-40 mt-2 w-80 sm:w-96 rounded-2xl p-4 border border-base-300">
+            <div class="flex items-center justify-between pb-3 border-b border-base-300">
+              <span class="text-sm font-bold">Pengingat &amp; Alarm</span>
+              <div class="flex items-center gap-1.5">
+                <select id="leadTimeSelect" onchange="NotificationModule.render()" class="select select-xs bg-base-100 border border-base-300 rounded-full">
+                  <option value="30">30 menit</option>
+                  <option value="60" selected>1 jam</option>
+                  <option value="180">3 jam</option>
+                </select>
+                <button id="alarmMuteBtn" onclick="NotificationModule.toggleMute()" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Suara On</button>
+                <button onclick="NotificationModule.playAlarm(true)" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Tes</button>
+              </div>
+            </div>
+            <div id="notifDropdownList" class="divide-y divide-base-300 max-h-72 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <button id="themeToggleBtn" onclick="App.toggleTheme()" class="btn btn-sm btn-ghost rounded-full whitespace-nowrap shrink-0">
+          Terang
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KONTEN UTAMA -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-7">
+
+    <!-- Strip Pengingat Langsung -->
+    <section id="inWebBanner" class="hidden"></section>
+
+    <!-- ========================================================= -->
+    <!-- MENU 1: PESANAN & KALENDER MENYAMBUNG                     -->
+    <!-- ========================================================= -->
+    <section id="view-pesanan" class="space-y-7">
+
+      <!-- Kalender Gantt Menyambung -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <h1 class="text-lg font-bold mr-2">Jadwal Unit</h1>
+            <button onclick="BookingModule.shiftCalendar(-3)" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Sebelumnya</button>
+            <button onclick="BookingModule.resetCalendar()" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Hari Ini</button>
+            <button onclick="BookingModule.shiftCalendar(3)" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Berikutnya</button>
+            <span id="calRangeLabel" class="text-xs opacity-60 ml-1 hidden sm:inline whitespace-nowrap"></span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="hidden sm:flex items-center gap-2 text-xs">
+              <span class="badge badge-xs badge-warning font-semibold">Booking</span>
+              <span class="badge badge-xs badge-primary font-semibold">Disewa</span>
+              <span class="badge badge-xs badge-neutral">Selesai</span>
+            </div>
+            <button onclick="BookingModule.openCreateModal()" class="btn btn-sm btn-primary rounded-full px-4 whitespace-nowrap">
+              Tambah Pesanan
+            </button>
+          </div>
+        </div>
+
+        <!-- Kontainer Kalender dengan Garis Grid & Bar Menyambung -->
+        <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+          <div class="overflow-x-auto cal-scroll">
+            <div id="calendarBoard" class="min-w-[840px]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daftar Pesanan -->
+      <div class="space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-1">
+            <button onclick="BookingModule.setFilter('open')" data-bf="open" class="btn btn-xs rounded-full btn-primary whitespace-nowrap">Aktif</button>
+            <button onclick="BookingModule.setFilter('booked')" data-bf="booked" class="btn btn-xs rounded-full btn-ghost whitespace-nowrap">Belum Diambil</button>
+            <button onclick="BookingModule.setFilter('active')" data-bf="active" class="btn btn-xs rounded-full btn-ghost whitespace-nowrap">Sedang Disewa</button>
+            <button onclick="BookingModule.setFilter('returned')" data-bf="returned" class="btn btn-xs rounded-full btn-ghost whitespace-nowrap">Selesai</button>
+          </div>
+
+          <input id="bookingSearch" oninput="BookingModule.renderTable()" type="search" placeholder="Cari nama atau unit..." class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-60 px-4" />
+        </div>
+
+        <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead class="bg-base-100 border-b border-base-300 text-xs opacity-70">
+                <tr>
+                  <th>Nama</th>
+                  <th>Unit</th>
+                  <th>Pengambilan</th>
+                  <th>Pengembalian</th>
+                  <th>Voucher</th>
+                  <th class="text-right">Total</th>
+                  <th>Status</th>
+                  <th class="text-right"></th>
+                </tr>
+              </thead>
+              <tbody id="bookingTableBody" class="divide-y divide-base-300"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MENU 2: UNIT & VOUCHER PROMO                              -->
+    <!-- ========================================================= -->
+    <section id="view-unit" class="hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+        <!-- Kolom Unit (5 kolom) -->
+        <div class="lg:col-span-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold">Unit</h2>
+            <button id="btnMobileMaster" onclick="AuthModule.openModal()" class="btn btn-xs btn-ghost rounded-full lg:hidden whitespace-nowrap">Cabang &amp; Akun</button>
+          </div>
+
+          <form onsubmit="CatalogModule.addUnit(event)" class="flex flex-col sm:flex-row gap-2">
+            <select id="newUnitBranch" class="select select-sm bg-base-200 border border-base-300 rounded-full sm:w-32 hidden"></select>
+            <input id="newUnitName" type="text" required placeholder="Nama HH (mis: iPhone 13 Pink #2)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 px-4" />
+            <input id="newUnitRate" type="number" min="0" step="5000" placeholder="Tarif/24j" class="input input-sm bg-base-200 border border-base-300 rounded-full sm:w-28 px-3" />
+            <button type="submit" class="btn btn-sm btn-primary rounded-full px-4 whitespace-nowrap">Tambah</button>
+          </form>
+
+          <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden" id="unitListBody"></div>
+        </div>
+
+        <!-- Kolom Voucher Promo Lengkap (7 kolom) -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold">Voucher Promo</h2>
+            <button onclick="CatalogModule.openVoucherModal()" class="btn btn-sm btn-primary rounded-full px-4 whitespace-nowrap">
+              Buat Voucher
+            </button>
+          </div>
+
+          <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden" id="voucherListBody"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MENU 3: CATATAN KEUANGAN (MONEY NOTES)                    -->
+    <!-- ========================================================= -->
+    <section id="view-keuangan" class="hidden space-y-5">
+
+      <div class="bg-base-200 border border-base-300 rounded-2xl grid grid-cols-3 divide-x divide-base-300 overflow-hidden">
+        <div class="p-4">
+          <div class="text-xs opacity-60">Pemasukan</div>
+          <div id="mnTotalIn" class="text-lg sm:text-2xl font-bold text-success mt-0.5">Rp 0</div>
+        </div>
+        <div class="p-4">
+          <div class="text-xs opacity-60">Pengeluaran</div>
+          <div id="mnTotalOut" class="text-lg sm:text-2xl font-bold text-error mt-0.5">Rp 0</div>
+        </div>
+        <div class="p-4">
+          <div class="text-xs opacity-60">Saldo</div>
+          <div id="mnNet" class="text-lg sm:text-2xl font-bold mt-0.5">Rp 0</div>
+        </div>
+      </div>
+
+      <form onsubmit="FinanceModule.addNote(event)" class="flex flex-col sm:flex-row flex-wrap gap-2">
+        <select id="mnType" class="select select-sm bg-base-200 border border-base-300 rounded-full sm:w-36 font-medium">
+          <option value="income">Pemasukan</option>
+          <option value="expense">Pengeluaran</option>
+        </select>
+        <select id="mnBranch" class="select select-sm bg-base-200 border border-base-300 rounded-full sm:w-36 hidden"></select>
+        <input id="mnAmount" type="number" min="500" step="500" required placeholder="Nominal (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full sm:w-40 px-4" />
+        <select id="mnMethod" class="select select-sm bg-base-200 border border-base-300 rounded-full sm:w-28">
+          <option value="QRIS">QRIS</option>
+          <option value="Tunai">Tunai</option>
+          <option value="Transfer">Transfer</option>
+        </select>
+        <input id="mnDesc" type="text" required placeholder="Tulis catatan keuangan..." class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 px-4" />
+        <button type="submit" class="btn btn-sm btn-primary rounded-full px-5 whitespace-nowrap">Simpan</button>
+      </form>
+
+      <div class="space-y-3">
+        <div class="flex items-center gap-1">
+          <button onclick="FinanceModule.setFilter('all')" data-mf="all" class="btn btn-xs rounded-full btn-primary">Semua</button>
+          <button onclick="FinanceModule.setFilter('income')" data-mf="income" class="btn btn-xs rounded-full btn-ghost">Pemasukan</button>
+          <button onclick="FinanceModule.setFilter('expense')" data-mf="expense" class="btn btn-xs rounded-full btn-ghost">Pengeluaran</button>
+        </div>
+
+        <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead class="bg-base-100 border-b border-base-300 text-xs opacity-70">
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Catatan</th>
+                  <th>Cabang</th>
+                  <th>Metode</th>
+                  <th class="text-right">Nominal</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="moneyTableBody" class="divide-y divide-base-300"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MENU 4: REKAP (OWNER: SEMUA CABANG & PER CABANG)          -->
+    <!-- ========================================================= -->
+    <section id="view-rekap" class="hidden space-y-6">
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5" id="rkOwnerScopeBar"></div>
+        <span id="rkAdminScopeLabel" class="text-lg font-bold hidden"></span>
+
+        <input id="rekapMonth" type="month" value="2026-12" onchange="RecapModule.render()" class="input input-sm bg-base-200 border border-base-300 rounded-full px-4" />
+      </div>
+
+      <div class="bg-base-200 border border-base-300 rounded-2xl grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-base-300 overflow-hidden">
+        <div class="p-4">
+          <div class="text-xs opacity-60">Pesanan</div>
+          <div id="rkTotalOrders" class="text-2xl font-bold mt-1">0</div>
+          <div id="rkOrdersSub" class="text-xs opacity-60 mt-1"></div>
+        </div>
+        <div class="p-4">
+          <div class="text-xs opacity-60">Pemasukan</div>
+          <div id="rkIncome" class="text-2xl font-bold text-success mt-1">Rp 0</div>
+          <div id="rkIncomeSub" class="text-xs opacity-60 mt-1"></div>
+        </div>
+        <div class="p-4">
+          <div class="text-xs opacity-60">Pengeluaran</div>
+          <div id="rkExpense" class="text-2xl font-bold text-error mt-1">Rp 0</div>
+          <div id="rkExpenseSub" class="text-xs opacity-60 mt-1"></div>
+        </div>
+        <div class="p-4">
+          <div class="text-xs opacity-60">Kas Bersih</div>
+          <div id="rkNet" class="text-2xl font-bold mt-1">Rp 0</div>
+          <div id="rkUnitReadySub" class="text-xs opacity-60 mt-1"></div>
+        </div>
+      </div>
+
+      <div id="rkTablesGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div id="rkBranchSection" class="lg:col-span-7 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold">Rekap Per Cabang</h2>
+            <button id="rkResetAllBtn" onclick="RecapModule.setScope('all')" class="btn btn-xs btn-ghost rounded-full hidden whitespace-nowrap">Tampilkan Semua Cabang</button>
+          </div>
+
+          <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="table table-sm">
+                <thead class="bg-base-100 border-b border-base-300 text-xs opacity-70">
+                  <tr>
+                    <th>Cabang</th>
+                    <th class="text-right">Pesanan</th>
+                    <th class="text-right">Pemasukan</th>
+                    <th class="text-right">Pengeluaran</th>
+                    <th class="text-right">Bersih</th>
+                  </tr>
+                </thead>
+                <tbody id="rkBranchBody" class="divide-y divide-base-300"></tbody>
+                <tfoot id="rkBranchFoot" class="bg-base-100 border-t border-base-300 font-bold"></tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="rkUnitSection" class="lg:col-span-5 space-y-3">
+          <h2 class="text-base font-bold">Pemakaian Unit</h2>
+          <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="table table-sm">
+                <thead class="bg-base-100 border-b border-base-300 text-xs opacity-70">
+                  <tr>
+                    <th>Unit</th>
+                    <th>Cabang</th>
+                    <th class="text-right">Disewa</th>
+                  </tr>
+                </thead>
+                <tbody id="rkUnitBody" class="divide-y divide-base-300"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- NAVIGASI BAWAH MOBILE (PWA) -->
+  <nav class="dock dock-xs md:hidden bg-base-100 border-t border-base-300 z-30">
+    <button data-dock="pesanan" onclick="App.switchMenu('pesanan')" class="dock-active">
+      <span class="dock-label text-xs font-semibold">Pesanan</span>
+    </button>
+    <button data-dock="unit" onclick="App.switchMenu('unit')">
+      <span class="dock-label text-xs font-semibold">Unit &amp; Voucher</span>
+    </button>
+    <button data-dock="keuangan" onclick="App.switchMenu('keuangan')">
+      <span class="dock-label text-xs font-semibold">Keuangan</span>
+    </button>
+    <button data-dock="rekap" onclick="App.switchMenu('rekap')">
+      <span class="dock-label text-xs font-semibold">Rekap</span>
+    </button>
+  </nav>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 1: PESANAN BARU + PARSING TEKS WA                   -->
+  <!-- ========================================================= -->
+  <dialog id="bookingModal" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box max-w-md bg-base-200 border border-base-300 p-5 rounded-3xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-base">Pesanan Baru</h3>
+        <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+      </div>
+
+      <div class="space-y-4">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs opacity-70">Paste teks WhatsApp (opsional)</span>
+            <div class="flex gap-1">
+              <button type="button" onclick="ParserModule.loadSample(1)" class="btn btn-xs btn-ghost rounded-full">Contoh 1</button>
+              <button type="button" onclick="ParserModule.loadSample(2)" class="btn btn-xs btn-ghost rounded-full">Contoh 2</button>
+            </div>
+          </div>
+          <textarea
+            id="waPasteBox"
+            rows="3"
+            oninput="ParserModule.parseIntoForm(this.value)"
+            placeholder="Tempel chat pesanan dari WA..."
+            class="textarea bg-base-100 border border-base-300 rounded-2xl w-full text-xs leading-relaxed"
+          ></textarea>
+        </div>
+
+        <form onsubmit="BookingModule.save(event)" class="space-y-3">
+          <div id="bfBranchWrap" class="hidden">
+            <label class="text-xs opacity-60 pl-1">Cabang</label>
+            <select id="bfBranch" onchange="BookingModule.syncModalDropdowns()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs opacity-60 pl-1">Nama Penyewa</label>
+              <input id="bfName" type="text" required placeholder="Nama penyewa" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+            <div>
+              <label class="text-xs opacity-60 pl-1">No. WhatsApp</label>
+              <input id="bfPhone" type="tel" placeholder="0812xxxxxxxx" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-xs opacity-60 pl-1">Unit</label>
+            <select id="bfUnit" onchange="BookingModule.onUnitOrTimeChange()" required class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs opacity-60 pl-1">Pengambilan</label>
+              <input id="bfPickup" type="datetime-local" onchange="BookingModule.onUnitOrTimeChange()" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+            <div>
+              <label class="text-xs opacity-60 pl-1">Pengembalian</label>
+              <input id="bfReturn" type="datetime-local" onchange="BookingModule.onUnitOrTimeChange()" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs opacity-60 pl-1">Tarif / 24 Jam (Rp)</label>
+              <input id="bfRate" type="number" min="0" step="5000" oninput="BookingModule.recalcPrice()" placeholder="100000" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+            <div>
+              <label class="text-xs opacity-60 pl-1">Voucher Promo</label>
+              <select id="bfVoucher" onchange="BookingModule.recalcPrice()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+            </div>
+          </div>
+
+          <!-- Rincian Hitungan Total Live -->
+          <div class="bg-base-100 border border-base-300 rounded-2xl p-3.5 space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="opacity-60">Durasi Sewa</span>
+              <span id="sumDuration" class="font-medium">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="opacity-60">Subtotal</span>
+              <span id="sumSubtotal" class="font-medium">Rp 0</span>
+            </div>
+            <div id="sumDiscountRow" class="flex justify-between text-success hidden">
+              <span id="sumDiscountLabel">Potongan Voucher</span>
+              <span id="sumDiscountVal" class="font-semibold">- Rp 0</span>
+            </div>
+            <div id="sumVoucherNote" class="text-[11px] text-warning hidden"></div>
+            <div class="flex justify-between items-baseline pt-2 mt-1 border-t border-base-300">
+              <span class="font-bold text-sm">Total Bayar</span>
+              <span id="sumTotal" class="font-bold text-base">Rp 0</span>
+            </div>
+          </div>
+
+          <!-- Opsi Catat Otomatis ke Catatan Keuangan -->
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <label class="flex items-center gap-2 cursor-pointer text-xs">
+              <input id="bfAutoCash" type="checkbox" checked class="checkbox checkbox-xs checkbox-primary" />
+              <span>Catat ke Keuangan</span>
+            </label>
+            <select id="bfPayMethod" class="select select-xs bg-base-100 border border-base-300 rounded-full">
+              <option value="QRIS">QRIS</option>
+              <option value="Tunai">Tunai</option>
+              <option value="Transfer">Transfer</option>
+            </select>
+          </div>
+
+          <div id="conflictAlert" class="bg-error text-error-content px-3 py-2 rounded-xl text-xs font-medium hidden"></div>
+
+          <div class="pt-2 flex justify-end gap-2">
+            <button type="button" onclick="document.getElementById('bookingModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
+            <button id="bfSubmitBtn" type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 2: SETTING VOUCHER PROMO LENGKAP (MULTI-CABANG)     -->
+  <!-- ========================================================= -->
+  <dialog id="voucherModal" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box max-w-lg bg-base-200 border border-base-300 p-5 rounded-3xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="vfTitle" class="font-bold text-base">Buat Voucher Promo</h3>
+        <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+      </div>
+
+      <form onsubmit="CatalogModule.saveVoucher(event)" class="space-y-3.5">
+        <input id="vfId" type="hidden" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs opacity-60 pl-1">Kode Voucher</label>
+            <input id="vfCode" type="text" required placeholder="mis: MAHASISWA20" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5 uppercase font-bold" />
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">Nama Promo</label>
+            <input id="vfName" type="text" required placeholder="mis: Diskon Mahasiswa" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs opacity-60 pl-1">Jenis Diskon</label>
+            <select id="vfType" onchange="CatalogModule.syncVoucherFormFields()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
+              <option value="fixed">Potongan Harga (Rp)</option>
+              <option value="percent">Diskon Persen (%)</option>
+              <option value="free_duration">Gratis Durasi (Jam)</option>
+            </select>
+          </div>
+          <div>
+            <label id="vfValueLabel" class="text-xs opacity-60 pl-1">Nominal Potongan (Rp)</label>
+            <input id="vfValue" type="number" min="1" required placeholder="20000" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div id="vfMaxDiscWrap" class="hidden">
+            <label class="text-xs opacity-60 pl-1">Maks. Potongan (Rp)</label>
+            <input id="vfMaxDisc" type="number" min="0" placeholder="50000" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">Min. Sewa (Jam)</label>
+            <input id="vfMinHours" type="number" min="0" placeholder="0 (bebas)" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">Kuota Pemakaian</label>
+            <input id="vfQuota" type="number" min="1" placeholder="Tanpa batas" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs opacity-60 pl-1">Berlaku Mulai</label>
+            <input id="vfStartsAt" type="date" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">Berlaku Sampai</label>
+            <input id="vfEndsAt" type="date" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
+        </div>
+
+        <!-- Pengaturan Berlaku Cabang: Semua Cabang atau Pilih Beberapa Cabang -->
+        <div class="bg-base-100 border border-base-300 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold">Berlaku di Cabang</span>
+            <label class="flex items-center gap-2 cursor-pointer text-xs">
+              <input id="vfAllBranches" type="checkbox" onchange="CatalogModule.syncVoucherBranchCheckboxes()" class="checkbox checkbox-xs checkbox-primary" />
+              <span>Semua Cabang</span>
+            </label>
+          </div>
+          <div id="vfBranchCheckboxes" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="document.getElementById('voucherModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
+          <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan Voucher</button>
+        </div>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 3: CABANG & AKUN (KHUSUS OWNER)                     -->
+  <!-- ========================================================= -->
+  <dialog id="accountModal" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box max-w-lg bg-base-200 border border-base-300 p-5 rounded-3xl space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">Cabang &amp; Akun</h3>
+        <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="text-xs opacity-60">Cabang Aktif</div>
+        <div id="branchBadgesList" class="flex flex-wrap gap-1.5"></div>
+        <form onsubmit="AuthModule.createBranch(event)" class="flex gap-2 pt-1">
+          <input id="newBranchName" type="text" required placeholder="Nama cabang baru" class="input input-sm bg-base-100 border border-base-300 rounded-full flex-1 px-4" />
+          <input id="newBranchCode" type="text" required maxlength="6" placeholder="Kode" class="input input-sm bg-base-100 border border-base-300 rounded-full w-24 uppercase px-3" />
+          <button type="submit" class="btn btn-sm btn-primary rounded-full px-4">Tambah</button>
+        </form>
+      </div>
+
+      <div class="space-y-2.5 pt-4 border-t border-base-300">
+        <div class="text-xs opacity-60">Daftar Akun</div>
+        <div id="accountsListBody" class="divide-y divide-base-300"></div>
+        <form onsubmit="AuthModule.createUser(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2">
+          <input id="newAccName" type="text" required placeholder="Nama akun" class="input input-sm bg-base-100 border border-base-300 rounded-full px-4" />
+          <select id="newAccRole" onchange="AuthModule.syncRoleBranchInput()" class="select select-sm bg-base-100 border border-base-300 rounded-full">
+            <option value="admin_toko">Admin Toko</option>
+            <option value="owner">Owner</option>
+          </select>
+          <div class="flex gap-2">
+            <select id="newAccBranch" class="select select-sm bg-base-100 border border-base-300 rounded-full flex-1"></select>
+            <button type="submit" class="btn btn-sm btn-primary rounded-full px-4">Simpan</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 4: INVOICE PUBLIK + PRINT + KIRIM WA (wa.me)        -->
+  <!-- ========================================================= -->
+  <dialog id="invoiceModal" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box max-w-md bg-base-200 border border-base-300 p-5 rounded-3xl space-y-4">
+      <div class="flex items-center justify-between no-print">
+        <span class="text-xs opacity-60">Pratinjau Invoice</span>
+        <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+      </div>
+
+      <!-- Konten Invoice yang Dicetak -->
+      <div id="invoiceSheet" class="bg-base-100 border border-base-300 rounded-2xl p-5 space-y-4 text-sm">
+        <div class="flex items-start justify-between border-b border-base-300 pb-3">
+          <div>
+            <div class="font-bold text-lg tracking-tight">Rentalin</div>
+            <div id="invBranch" class="text-xs opacity-65">Cabang Purwokerto</div>
+          </div>
+          <div class="text-right">
+            <div id="invNumber" class="font-bold text-xs">INV-2026-1001</div>
+            <div id="invStatus" class="text-xs opacity-65 mt-0.5">Booking</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <div class="opacity-60">Penyewa</div>
+            <div id="invCustomer" class="font-semibold text-sm mt-0.5">-</div>
+            <div id="invPhone" class="opacity-70 mt-0.5">-</div>
+          </div>
+          <div>
+            <div class="opacity-60">Unit</div>
+            <div id="invUnit" class="font-semibold text-sm mt-0.5">-</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-xs border-y border-base-300 py-3">
+          <div>
+            <div class="opacity-60">Pengambilan</div>
+            <div id="invPickup" class="font-medium mt-0.5">-</div>
+          </div>
+          <div>
+            <div class="opacity-60">Pengembalian</div>
+            <div id="invReturn" class="font-medium mt-0.5">-</div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 text-xs">
+          <div class="flex justify-between">
+            <span class="opacity-65">Subtotal</span>
+            <span id="invSubtotal" class="font-medium">Rp 0</span>
+          </div>
+          <div id="invDiscountRow" class="flex justify-between text-success hidden">
+            <span id="invVoucherLabel">Voucher</span>
+            <span id="invDiscount" class="font-semibold">- Rp 0</span>
+          </div>
+          <div class="flex justify-between items-baseline pt-2 border-t border-base-300">
+            <span class="font-bold text-sm">Total Bayar</span>
+            <span id="invTotal" class="font-bold text-base">Rp 0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- URL Publik Invoice -->
+      <div class="space-y-1.5 no-print">
+        <div class="text-xs opacity-60 pl-1">URL Invoice Publik</div>
+        <div class="flex gap-1.5">
+          <input id="invPublicUrl" type="text" readonly class="input input-xs bg-base-100 border border-base-300 rounded-full flex-1 px-3 text-xs" />
+          <button onclick="InvoiceModule.copyLink()" class="btn btn-xs btn-secondary rounded-full px-3 whitespace-nowrap">Salin Link</button>
+        </div>
+      </div>
+
+      <!-- Aksi Print & Kirim WA -->
+      <div class="flex items-center justify-end gap-2 pt-1 no-print">
+        <button onclick="InvoiceModule.print()" class="btn btn-sm btn-secondary rounded-full px-4 whitespace-nowrap">Print / PDF</button>
+        <button onclick="InvoiceModule.sendWA()" class="btn btn-sm btn-success rounded-full px-4 whitespace-nowrap">Kirim WA</button>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop no-print"><button>close</button></form>
+  </dialog>
+
+  <!-- TOAST -->
+  <div id="toastBox" class="toast toast-bottom toast-end z-50 mb-14 md:mb-0 hidden">
+    <div class="bg-neutral text-neutral-content px-4 py-2.5 rounded-full text-xs font-medium">
+      <span id="toastMsg">Tersimpan</span>
+    </div>
+  </div>
+
+  <!-- MODULAR RELATIONAL ENGINE -->
+  <script>
+    const DB = {
+      simNow: new Date('2026-12-26T09:45:00'),
+      branches: [
+        { id: 1, code: 'PWT', name: 'Purwokerto', is_active: true },
+        { id: 2, code: 'JOG', name: 'Yogyakarta', is_active: true },
+        { id: 3, code: 'SMG', name: 'Semarang', is_active: true }
+      ],
+      users: [
+        { id: 1, branch_id: null, name: 'Andera (Owner)', role: 'owner' },
+        { id: 2, branch_id: 1, name: 'Rizky (PWT)', role: 'admin_toko' },
+        { id: 3, branch_id: 2, name: 'Nadya (JOG)', role: 'admin_toko' }
+      ],
+      units: [
+        { id: 101, branch_id: 1, name: 'iPhone 11 128GB Hitam #1', daily_rate: 70000, status: 'ready' },
+        { id: 102, branch_id: 1, name: 'iPhone 13 Pink #1', daily_rate: 100000, status: 'ready' },
+        { id: 103, branch_id: 1, name: 'iPhone 13 Pink #2', daily_rate: 100000, status: 'ready' },
+        { id: 104, branch_id: 1, name: 'iPhone 15 Pro Natural', daily_rate: 180000, status: 'ready' },
+        { id: 105, branch_id: 1, name: 'iPhone 12 Putih #1', daily_rate: 85000, status: 'maintenance' },
+        { id: 201, branch_id: 2, name: 'iPhone 13 Midnight #1', daily_rate: 100000, status: 'ready' },
+        { id: 202, branch_id: 2, name: 'iPhone 14 Blue #1', daily_rate: 120000, status: 'ready' },
+        { id: 203, branch_id: 2, name: 'iPhone 15 Pink #1', daily_rate: 150000, status: 'ready' },
+        { id: 301, branch_id: 3, name: 'iPhone 14 Pro Ungu #1', daily_rate: 150000, status: 'ready' }
+      ],
+      vouchers: [
+        {
+          id: 1,
+          code: 'SEWA2GRATIS1',
+          name: 'Sewa 2 Hari Gratis 1 Hari',
+          discount_type: 'free_duration',
+          discount_value: 24,
+          max_discount: null,
+          min_duration_hours: 48,
+          quota: 100,
+          used_count: 14,
+          starts_at: '2026-12-01',
+          ends_at: '2027-01-31',
+          apply_all_branches: true,
+          is_active: true
+        },
+        {
+          id: 2,
+          code: 'MAHASISWA20',
+          name: 'Potongan Mahasiswa',
+          discount_type: 'fixed',
+          discount_value: 20000,
+          max_discount: null,
+          min_duration_hours: 24,
+          quota: 50,
+          used_count: 19,
+          starts_at: '2026-12-01',
+          ends_at: '2026-12-31',
+          apply_all_branches: false,
+          is_active: true
+        },
+        {
+          id: 3,
+          code: 'DESEMBER15',
+          name: 'Diskon Akhir Tahun 15%',
+          discount_type: 'percent',
+          discount_value: 15,
+          max_discount: 45000,
+          min_duration_hours: 24,
+          quota: 30,
+          used_count: 8,
+          starts_at: '2026-12-15',
+          ends_at: '2026-12-31',
+          apply_all_branches: false,
+          is_active: true
+        }
+      ],
+      // Pivot M:N branch_voucher (Voucher bisa berlaku di beberapa cabang sekaligus)
+      branch_voucher: [
+        { branch_id: 1, voucher_id: 2 }, // MAHASISWA20 berlaku di Purwokerto & Yogyakarta
+        { branch_id: 2, voucher_id: 2 },
+        { branch_id: 2, voucher_id: 3 }, // DESEMBER15 berlaku di Yogyakarta & Semarang
+        { branch_id: 3, voucher_id: 3 }
+      ],
+      bookings: [
+        { id: 1001, invoice_token: 'inv-pwt-1001', branch_id: 1, unit_id: 102, voucher_id: 2, created_by: 2, customer_name: 'Dimas Pratama', customer_phone: '081234567801', pickup_at: '2026-12-26T10:00', return_at: '2026-12-28T10:00', subtotal: 200000, discount_amount: 20000, total_amount: 180000, status: 'booked' },
+        { id: 1002, invoice_token: 'inv-pwt-1002', branch_id: 1, unit_id: 104, voucher_id: null, created_by: 2, customer_name: 'Nabila Putri', customer_phone: '081234567802', pickup_at: '2026-12-25T10:15', return_at: '2026-12-26T10:15', subtotal: 180000, discount_amount: 0, total_amount: 180000, status: 'active' },
+        { id: 1003, invoice_token: 'inv-pwt-1003', branch_id: 1, unit_id: 101, voucher_id: 1, created_by: 2, customer_name: 'Fajar Nugroho', customer_phone: '081234567803', pickup_at: '2026-12-27T09:00', return_at: '2026-12-30T15:00', subtotal: 227500, discount_amount: 70000, total_amount: 157500, status: 'booked' },
+        { id: 1004, invoice_token: 'inv-jog-1004', branch_id: 2, unit_id: 201, voucher_id: 3, created_by: 3, customer_name: 'Alya Kusuma', customer_phone: '081234567804', pickup_at: '2026-12-26T10:05', return_at: '2026-12-28T14:00', subtotal: 216500, discount_amount: 32475, total_amount: 184025, status: 'booked' },
+        { id: 1005, invoice_token: 'inv-jog-1005', branch_id: 2, unit_id: 203, voucher_id: null, created_by: 3, customer_name: 'Bagas Saputra', customer_phone: '081234567805', pickup_at: '2026-12-24T14:00', return_at: '2026-12-26T09:00', subtotal: 268750, discount_amount: 0, total_amount: 268750, status: 'returned' }
+      ],
+      money_notes: [
+        { id: 501, branch_id: 1, booking_id: 1002, created_by: 2, type: 'income', amount: 180000, payment_method: 'QRIS', trans_date: '2026-12-25', note: 'Sewa iPhone 15 Pro - Nabila' },
+        { id: 502, branch_id: 1, booking_id: 1001, created_by: 2, type: 'income', amount: 180000, payment_method: 'QRIS', trans_date: '2026-12-26', note: 'Sewa iPhone 13 Pink - Dimas (MAHASISWA20)' },
+        { id: 503, branch_id: 1, booking_id: null, created_by: 2, type: 'expense', amount: 35000, payment_method: 'Tunai', trans_date: '2026-12-26', note: 'Beli tempered glass cadangan' },
+        { id: 504, branch_id: 2, booking_id: 1005, created_by: 3, type: 'income', amount: 280000, payment_method: 'Transfer', trans_date: '2026-12-24', note: 'Sewa iPhone 15 Pink - Bagas' },
+        { id: 505, branch_id: 2, booking_id: 1004, created_by: 3, type: 'income', amount: 170000, payment_method: 'QRIS', trans_date: '2026-12-26', note: 'DP iPhone 13 Midnight - Alya (DESEMBER15)' },
+        { id: 506, branch_id: 2, booking_id: null, created_by: 3, type: 'expense', amount: 25000, payment_method: 'Tunai', trans_date: '2026-12-25', note: 'Ongkos kurir antar unit' }
+      ],
+      findBranch(id) { return this.branches.find(x => x.id === Number(id)) || null; },
+      findUser(id) { return this.users.find(x => x.id === Number(id)) || null; },
+      findUnit(id) { return this.units.find(x => x.id === Number(id)) || null; },
+      findVoucher(id) { return this.vouchers.find(x => x.id === Number(id)) || null; },
+      findBooking(id) { return this.bookings.find(x => x.id === Number(id)) || null; },
+      voucherBranchIds(voucherId) {
+        return this.branch_voucher.filter(bv => bv.voucher_id === Number(voucherId)).map(bv => bv.branch_id);
+      },
+      voucherAppliesToBranch(voucher, branchId) {
+        if (voucher.apply_all_branches) return true;
+        if (branchId === 'all') return true;
+        return this.voucherBranchIds(voucher.id).includes(Number(branchId));
+      }
+    };
+
+    const Fmt = {
+      rp(n) { return 'Rp ' + Number(n || 0).toLocaleString('id-ID'); },
+      isoLocal(d) {
+        const p = v => String(v).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+      },
+      dt(iso) {
+        if (!iso) return '-';
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        const d = new Date(iso);
+        const p = v => String(v).padStart(2, '0');
+        return `${d.getDate()} ${months[d.getMonth()]}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+      },
+      voucherValue(v) {
+        if (v.discount_type === 'fixed') return `Potongan ${this.rp(v.discount_value)}`;
+        if (v.discount_type === 'percent') {
+          return `Diskon ${v.discount_value}%${v.max_discount ? ` (maks ${this.rp(v.max_discount)})` : ''}`;
+        }
+        return `Gratis ${v.discount_value} jam`;
+      }
+    };
+
+    const AuthModule = {
+      currentUserId: 1,
+      ownerBranchFilter: 'all',
+
+      user() {
+        return DB.findUser(this.currentUserId) || DB.users[0];
+      },
+
+      effectiveBranchId() {
+        const u = this.user();
+        if (u.role === 'admin_toko') return u.branch_id;
+        return this.ownerBranchFilter === 'all' ? 'all' : Number(this.ownerBranchFilter);
+      },
+
+      inScope(branchId) {
+        const eff = this.effectiveBranchId();
+        if (eff === 'all') return true;
+        return branchId === null || Number(branchId) === Number(eff);
+      },
+
+      renderHeader() {
+        const accSel = document.getElementById('accountSelect');
+        accSel.innerHTML = DB.users.map(u =>
+          `<option value="${u.id}" ${u.id === this.currentUserId ? 'selected' : ''}>${u.name}</option>`
+        ).join('');
+
+        const u = this.user();
+        const bFilter = document.getElementById('branchFilter');
+        const locked = document.getElementById('lockedBranchBadge');
+        const btnMaster = document.getElementById('btnMasterModal');
+        const btnMobileMaster = document.getElementById('btnMobileMaster');
+
+        if (u.role === 'owner') {
+          bFilter.classList.remove('hidden');
+          locked.classList.add('hidden');
+          btnMaster.classList.remove('lg:hidden');
+          btnMaster.classList.add('lg:inline-flex');
+          btnMobileMaster.classList.remove('hidden');
+
+          bFilter.innerHTML = `<option value="all" ${this.ownerBranchFilter === 'all' ? 'selected' : ''}>Semua Cabang</option>` +
+            DB.branches.map(b => `<option value="${b.id}" ${Number(this.ownerBranchFilter) === b.id ? 'selected' : ''}>${b.name}</option>`).join('');
+        } else {
+          bFilter.classList.add('hidden');
+          locked.classList.remove('hidden');
+          btnMaster.classList.remove('lg:inline-flex');
+          btnMaster.classList.add('hidden');
+          btnMobileMaster.classList.add('hidden');
+
+          const br = DB.findBranch(u.branch_id);
+          locked.textContent = br ? br.name : '-';
+        }
+      },
+
+      openModal() {
+        this.renderModal();
+        document.getElementById('accountModal').showModal();
+      },
+
+      syncRoleBranchInput() {
+        const role = document.getElementById('newAccRole').value;
+        document.getElementById('newAccBranch').disabled = role === 'owner';
+      },
+
+      renderModal() {
+        document.getElementById('branchBadgesList').innerHTML = DB.branches.map(b =>
+          `<span class="badge badge-neutral px-3 py-2.5">${b.name} (${b.code})</span>`
+        ).join('');
+
+        document.getElementById('newAccBranch').innerHTML = DB.branches.map(b =>
+          `<option value="${b.id}">${b.name}</option>`
+        ).join('');
+
+        document.getElementById('accountsListBody').innerHTML = DB.users.map(u => {
+          const br = u.branch_id ? DB.findBranch(u.branch_id) : null;
+          return `
+            <div class="py-2 flex items-center justify-between text-sm">
+              <span class="font-medium">${u.name}</span>
+              <span class="text-xs opacity-70">${u.role === 'owner' ? 'Owner • Semua Cabang' : `Admin • ${br ? br.name : '-'}`}</span>
+            </div>
+          `;
+        }).join('');
+        this.syncRoleBranchInput();
+      },
+
+      createBranch(e) {
+        e.preventDefault();
+        const name = document.getElementById('newBranchName').value.trim();
+        const code = document.getElementById('newBranchCode').value.trim().toUpperCase();
+        if (!name || !code) return;
+        const nextId = Math.max(0, ...DB.branches.map(b => b.id)) + 1;
+        DB.branches.push({ id: nextId, code, name, is_active: true });
+        document.getElementById('newBranchName').value = '';
+        document.getElementById('newBranchCode').value = '';
+        App.toast(`Cabang ${name} ditambahkan`);
+        this.renderModal();
+        App.renderAll();
+      },
+
+      createUser(e) {
+        e.preventDefault();
+        const name = document.getElementById('newAccName').value.trim();
+        const role = document.getElementById('newAccRole').value;
+        const branch_id = role === 'owner' ? null : Number(document.getElementById('newAccBranch').value);
+        if (!name) return;
+        const nextId = Math.max(0, ...DB.users.map(u => u.id)) + 1;
+        DB.users.push({ id: nextId, branch_id, name, role });
+        document.getElementById('newAccName').value = '';
+        App.toast(`Akun ${name} ditambahkan`);
+        this.renderModal();
+        App.renderAll();
+      }
+    };
+
+    const NotificationModule = {
+      dismissedKeys: new Set(),
+      muted: false,
+      alarmInterval: null,
+
+      startAlarmLoop() {
+        if (this.alarmInterval) return;
+        this.alarmInterval = setInterval(() => {
+          if (this.muted) return;
+          const active = this.queryDue().filter(i => !this.dismissedKeys.has(i.key));
+          if (active.length > 0) this.playAlarm(false);
+        }, 15000);
+      },
+
+      toggleMute() {
+        this.muted = !this.muted;
+        App.toast(this.muted ? 'Alarm disilent' : 'Suara alarm aktif');
+        this.render();
+      },
+
+      playAlarm(force = false) {
+        if (this.muted && !force) return;
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          // Nada alarm 3 ketukan tegas
+          [880, 1175, 880].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.value = freq;
+            gain.gain.value = 0.09;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + idx * 0.16);
+            osc.stop(ctx.currentTime + idx * 0.16 + 0.12);
+          });
+        } catch (err) {}
+      },
+
+      queryDue() {
+        const leadMins = Number(document.getElementById('leadTimeSelect')?.value || 60);
+        const rows = [];
+
+        DB.bookings.forEach(b => {
+          if (!AuthModule.inScope(b.branch_id)) return;
+          const unit = DB.findUnit(b.unit_id);
+
+          if (b.status === 'booked') {
+            const diffMin = Math.round((new Date(b.pickup_at) - DB.simNow) / 60000);
+            if (diffMin <= leadMins && diffMin >= -240) {
+              rows.push({
+                key: `P-${b.id}`,
+                bookingId: b.id,
+                type: 'Ambil',
+                nextStatus: 'active',
+                actionLabel: 'Diambil',
+                diffMin,
+                customer: b.customer_name,
+                unitName: unit ? unit.name : '-',
+                schedule: Fmt.dt(b.pickup_at)
+              });
+            }
+          }
+
+          if (b.status === 'active') {
+            const diffMin = Math.round((new Date(b.return_at) - DB.simNow) / 60000);
+            if (diffMin <= leadMins) {
+              rows.push({
+                key: `R-${b.id}`,
+                bookingId: b.id,
+                type: 'Kembali',
+                nextStatus: 'returned',
+                actionLabel: 'Kembali',
+                diffMin,
+                customer: b.customer_name,
+                unitName: unit ? unit.name : '-',
+                schedule: Fmt.dt(b.return_at)
+              });
+            }
+          }
+        });
+
+        return rows.sort((a, b) => a.diffMin - b.diffMin);
+      },
+
+      diffText(diffMin) {
+        if (diffMin < 0) return `Lewat ${Math.abs(diffMin)} menit`;
+        if (diffMin === 0) return 'Sekarang';
+        return `${diffMin} menit lagi`;
+      },
+
+      dismiss(key) {
+        this.dismissedKeys.add(key);
+        this.render();
+      },
+
+      render() {
+        const items = this.queryDue();
+        const trig = document.getElementById('notifTriggerBtn');
+        trig.textContent = `Notif (${items.length})`;
+        trig.classList.toggle('btn-error', items.length > 0);
+        trig.classList.toggle('btn-secondary', items.length === 0);
+
+        const muteBtn = document.getElementById('alarmMuteBtn');
+        if (muteBtn) {
+          muteBtn.textContent = this.muted ? 'Silent' : 'Suara On';
+          muteBtn.classList.toggle('btn-neutral', this.muted);
+          muteBtn.classList.toggle('btn-secondary', !this.muted);
+        }
+
+        const listEl = document.getElementById('notifDropdownList');
+        if (!items.length) {
+          listEl.innerHTML = `<div class="py-4 text-center text-xs opacity-60">Tidak ada pengingat dekat.</div>`;
+        } else {
+          listEl.innerHTML = items.map(it => `
+            <div class="py-3 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="badge badge-xs ${it.type === 'Ambil' ? 'badge-warning' : 'badge-error'} font-bold">${it.type}</span>
+                  <span class="text-sm font-semibold truncate">${it.customer}</span>
+                </div>
+                <div class="text-xs opacity-80 truncate mt-0.5">${it.unitName}</div>
+                <div class="text-xs ${it.diffMin < 0 ? 'text-error font-semibold' : 'opacity-60'}">${this.diffText(it.diffMin)} • ${it.schedule}</div>
+              </div>
+              <button onclick="BookingModule.transition(${it.bookingId}, '${it.nextStatus}')" class="btn btn-xs btn-primary rounded-full shrink-0">${it.actionLabel}</button>
+            </div>
+          `).join('');
+        }
+
+        const bannerItems = items.filter(i => !this.dismissedKeys.has(i.key));
+        const banner = document.getElementById('inWebBanner');
+        if (!bannerItems.length) {
+          banner.classList.add('hidden');
+          banner.innerHTML = '';
+          return;
+        }
+
+        banner.classList.remove('hidden');
+        banner.innerHTML = `
+          <div class="bg-base-200 border border-base-300 rounded-2xl px-4 py-2 space-y-1">
+            <div class="flex items-center justify-between pb-1.5 border-b border-base-300 text-xs">
+              <span class="font-semibold">Alarm Pengingat (${bannerItems.length})</span>
+              <div class="flex items-center gap-1.5">
+                <button onclick="NotificationModule.playAlarm(true)" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Bunyikan</button>
+                <button onclick="NotificationModule.toggleMute()" class="btn btn-xs ${this.muted ? 'btn-neutral' : 'btn-secondary'} rounded-full whitespace-nowrap">
+                  ${this.muted ? 'Mode Silent' : 'Silent Alarm'}
+                </button>
+              </div>
+            </div>
+            <div class="divide-y divide-base-300">
+              ${bannerItems.map(it => `
+                <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                    <span class="badge badge-sm ${it.type === 'Ambil' ? 'badge-warning' : 'badge-error'} font-bold">${it.type}</span>
+                    <span class="font-semibold">${it.customer}</span>
+                    <span class="opacity-75">${it.unitName}</span>
+                    <span class="opacity-60">(${this.diffText(it.diffMin)})</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="BookingModule.transition(${it.bookingId}, '${it.nextStatus}')" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">${it.actionLabel}</button>
+                    <button onclick="NotificationModule.dismiss('${it.key}')" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Tutup</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+    };
+
+    const InvoiceModule = {
+      activeBookingId: null,
+
+      normalizeWaPhone(raw) {
+        let digits = String(raw || '').replace(/\D/g, '');
+        if (!digits) return '';
+        if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+        else if (!digits.startsWith('62')) digits = '62' + digits;
+        return digits;
+      },
+
+      buildPublicUrl(booking) {
+        return `https://rentalin.app/invoice/${booking.invoice_token}`;
+      },
+
+      open(bookingId) {
+        const b = DB.findBooking(bookingId);
+        if (!b) return;
+        this.activeBookingId = b.id;
+
+        const br = DB.findBranch(b.branch_id);
+        const u = DB.findUnit(b.unit_id);
+        const vc = b.voucher_id ? DB.findVoucher(b.voucher_id) : null;
+        const statusMap = { booked: 'Booking', active: 'Sedang Disewa', returned: 'Selesai', cancelled: 'Batal' };
+
+        document.getElementById('invBranch').textContent = br ? `Cabang ${br.name}` : 'Rentalin';
+        document.getElementById('invNumber').textContent = `INV-2026-${b.id}`;
+        document.getElementById('invStatus').textContent = statusMap[b.status] || b.status;
+        document.getElementById('invCustomer').textContent = b.customer_name;
+        document.getElementById('invPhone').textContent = b.customer_phone || '-';
+        document.getElementById('invUnit').textContent = u ? u.name : '-';
+        document.getElementById('invPickup').textContent = Fmt.dt(b.pickup_at);
+        document.getElementById('invReturn').textContent = Fmt.dt(b.return_at);
+        document.getElementById('invSubtotal').textContent = Fmt.rp(b.subtotal);
+        document.getElementById('invTotal').textContent = Fmt.rp(b.total_amount);
+
+        const discRow = document.getElementById('invDiscountRow');
+        if (b.discount_amount > 0) {
+          discRow.classList.remove('hidden');
+          document.getElementById('invVoucherLabel').textContent = vc ? `Voucher (${vc.code})` : 'Potongan';
+          document.getElementById('invDiscount').textContent = `- ${Fmt.rp(b.discount_amount)}`;
+        } else {
+          discRow.classList.add('hidden');
+        }
+
+        document.getElementById('invPublicUrl').value = this.buildPublicUrl(b);
+        document.getElementById('invoiceModal').showModal();
+      },
+
+      copyLink() {
+        const input = document.getElementById('invPublicUrl');
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(input.value).catch(() => {});
+        }
+        App.toast('Link invoice disalin');
+      },
+
+      print() {
+        window.print();
+      },
+
+      sendWA() {
+        const b = DB.findBooking(this.activeBookingId);
+        if (!b) return;
+        const u = DB.findUnit(b.unit_id);
+        const br = DB.findBranch(b.branch_id);
+        const url = this.buildPublicUrl(b);
+        const phone = this.normalizeWaPhone(b.customer_phone);
+
+        const msg = [
+          `Halo ${b.customer_name}, berikut invoice penyewaan Rentalin (${br ? br.name : ''}):`,
+          `No. Invoice: INV-2026-${b.id}`,
+          `Unit: ${u ? u.name : '-'}`,
+          `Ambil: ${Fmt.dt(b.pickup_at)}`,
+          `Kembali: ${Fmt.dt(b.return_at)}`,
+          `Total Bayar: ${Fmt.rp(b.total_amount)}`,
+          ``,
+          `Lihat & cetak invoice: ${url}`
+        ].join('\n');
+
+        const waUrl = phone
+          ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+          : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        window.open(waUrl, '_blank', 'noopener');
+      }
+    };
+
+    const ParserModule = {
+      loadSample(n) {
+        const s1 = `Nama Lengkap : Rina Amelia
+No.WA Aktif : 081299887766
+Tanggal & Jam Pengambilan : 27 Desember / 13.00 WIB
+Tanggal & Jam Pengembalian : 29 Desember / 13.00 WIB
+Unit yang di sewa : iPhone 13 Pink
+Voucher : MAHASISWA20`;
+
+        const s2 = `Nama : Hendra Wijaya
+No WA : 085711223344
+Unit : iPhone 15 Pro
+Ambil : 28/12/2026 09:30
+Kembali : 30/12/2026 17:00
+Promo : SEWA2GRATIS1`;
+
+        const val = n === 1 ? s1 : s2;
+        document.getElementById('waPasteBox').value = val;
+        this.parseIntoForm(val);
+      },
+
+      parseDateTime(raw, defaultYear = 2026) {
+        if (!raw) return null;
+        const clean = raw.toLowerCase().replace(/wib|wita|wit/g, '').trim();
+        const months = {
+          januari: 1, jan: 1, februari: 2, feb: 2, maret: 3, mar: 3,
+          april: 4, apr: 4, mei: 5, juni: 6, jun: 6, juli: 7, jul: 7,
+          agustus: 8, agu: 8, ags: 8, september: 9, sep: 9,
+          oktober: 10, okt: 10, november: 11, nov: 11, desember: 12, des: 12, dec: 12
+        };
+
+        let y = defaultYear, m = null, d = null;
+        const numMatch = clean.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+        if (numMatch) {
+          d = Number(numMatch[1]);
+          m = Number(numMatch[2]);
+          if (numMatch[3]) y = numMatch[3].length === 2 ? 2000 + Number(numMatch[3]) : Number(numMatch[3]);
+        } else {
+          const wordMatch = clean.match(/(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?/);
+          if (wordMatch && months[wordMatch[2]]) {
+            d = Number(wordMatch[1]);
+            m = months[wordMatch[2]];
+            if (wordMatch[3]) y = Number(wordMatch[3]);
+          }
+        }
+
+        let hh = 10, mm = 0;
+        const tail = clean.includes('/') && !numMatch ? clean.split('/').pop() : clean;
+        const tMatch = tail.match(/(\d{1,2})[:\.](\d{2})\s*$/m) || tail.match(/(?:jam|\s)(\d{1,2})[:\.](\d{2})/);
+        if (tMatch) {
+          hh = Math.min(23, Number(tMatch[1]));
+          mm = Math.min(59, Number(tMatch[2]));
+        }
+
+        if (!d || !m) return null;
+        const p = v => String(v).padStart(2, '0');
+        return `${y}-${p(m)}-${p(d)}T${p(hh)}:${p(mm)}`;
+      },
+
+      parseIntoForm(text) {
+        if (!text || !text.trim()) return;
+
+        const mName = text.match(/nama(?:\s+lengkap|\s+penyewa)?\s*[:=]\s*(.+)/i);
+        if (mName) document.getElementById('bfName').value = mName[1].trim();
+
+        const mPhone = text.match(/(?:no\.?\s*wa(?:\s*aktif)?|whatsapp|no\.?\s*hp)\s*[:=]\s*(.+)/i);
+        if (mPhone) document.getElementById('bfPhone').value = mPhone[1].trim();
+
+        const mPickup = text.match(/(?:tanggal\s*&?\s*jam\s*pengambilan|pengambilan|tgl\s*ambil|ambil)\s*[:=]\s*(.+)/i);
+        if (mPickup) {
+          const dt = this.parseDateTime(mPickup[1]);
+          if (dt) document.getElementById('bfPickup').value = dt;
+        }
+
+        const mReturn = text.match(/(?:tanggal\s*&?\s*jam\s*pengembalian|pengembalian|tgl\s*kembali|kembali)\s*[:=]\s*(.+)/i);
+        if (mReturn) {
+          const dt = this.parseDateTime(mReturn[1]);
+          if (dt) document.getElementById('bfReturn').value = dt;
+        }
+
+        const mUnit = text.match(/(?:unit(?:\s+yang\s+di\s*sewa)?|tipe(?:\s+hp|\s+iphone)?|hp)\s*[:=]\s*(.+)/i);
+        if (mUnit) {
+          const tokens = mUnit[1].toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+          const branchId = Number(document.getElementById('bfBranch').value);
+          const candidates = DB.units.filter(u => u.branch_id === branchId && u.status === 'ready');
+          const pVal = document.getElementById('bfPickup').value;
+          const rVal = document.getElementById('bfReturn').value;
+
+          let best = null, bestScore = 0;
+          candidates.forEach(u => {
+            const nameLow = u.name.toLowerCase();
+            let score = 0;
+            tokens.forEach(t => { if (nameLow.includes(t)) score += t.length >= 2 ? 3 : 1; });
+            if (score > 0 && pVal && rVal && !BookingModule.findConflict(u.id, pVal, rVal)) score += 2;
+            if (score > bestScore) { bestScore = score; best = u; }
+          });
+
+          if (best) document.getElementById('bfUnit').value = best.id;
+        }
+
+        const mVoucher = text.match(/(?:voucher|kode\s*voucher|promo)\s*[:=]\s*(.+)/i);
+        if (mVoucher) {
+          const q = mVoucher[1].toLowerCase().trim();
+          const opts = Array.from(document.getElementById('bfVoucher').options);
+          const found = opts.find(o => o.value && o.text.toLowerCase().includes(q));
+          if (found) document.getElementById('bfVoucher').value = found.value;
+        }
+
+        BookingModule.onUnitOrTimeChange();
+      }
+    };
+
+    const BookingModule = {
+      calOffset: -1,
+      filter: 'open',
+
+      shiftCalendar(d) { this.calOffset += d; this.renderCalendar(); },
+      resetCalendar() { this.calOffset = -1; this.renderCalendar(); },
+
+      setFilter(f) {
+        this.filter = f;
+        document.querySelectorAll('[data-bf]').forEach(btn => {
+          const active = btn.getAttribute('data-bf') === f;
+          btn.classList.toggle('btn-primary', active);
+          btn.classList.toggle('btn-ghost', !active);
+        });
+        this.renderTable();
+      },
+
+      findConflict(unitId, pickupIso, returnIso) {
+        const p = new Date(pickupIso);
+        const r = new Date(returnIso);
+        return DB.bookings.find(b => {
+          if (b.unit_id !== Number(unitId) || b.status === 'returned' || b.status === 'cancelled') return false;
+          return p < new Date(b.return_at) && r > new Date(b.pickup_at);
+        });
+      },
+
+      /**
+       * Continuous Gantt Calendar:
+       * 1 booking lintas beberapa hari dirender sebagai SATU bar menyambung dari jam ambil ke jam kembali.
+       */
+      renderCalendar() {
+        const daysCount = 7;
+        const base = new Date(DB.simNow.getFullYear(), DB.simNow.getMonth(), DB.simNow.getDate() + this.calOffset);
+        const windowStart = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, 0, 0);
+        const windowEnd = new Date(base.getFullYear(), base.getMonth(), base.getDate() + daysCount, 0, 0, 0);
+        const totalMs = windowEnd - windowStart;
+
+        const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+        const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        const pad = v => String(v).padStart(2, '0');
+        const days = [];
+
+        for (let i = 0; i < daysCount; i++) {
+          const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+          const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+          const isToday = d.toDateString() === DB.simNow.toDateString();
+          days.push({ key, isToday, label: `${dayNames[d.getDay()]} ${d.getDate()} ${monthNames[d.getMonth()]}` });
+        }
+
+        document.getElementById('calRangeLabel').textContent = `${days[0].label} – ${days[days.length - 1].label}`;
+
+        const units = DB.units.filter(u => AuthModule.inScope(u.branch_id));
+        const showBranch = AuthModule.effectiveBranchId() === 'all';
+
+        const headerHtml = `
+          <div class="flex bg-base-100 border-b border-base-300 text-xs font-semibold">
+            <div class="w-48 shrink-0 px-3.5 py-2.5 border-r border-base-300">Unit</div>
+            <div class="flex-1 grid grid-cols-7">
+              ${days.map(d => `
+                <div class="px-2 py-2.5 text-center border-r border-base-300 last:border-r-0 ${d.isToday ? 'bg-primary text-primary-content' : 'opacity-75'}">
+                  ${d.label}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+        if (!units.length) {
+          document.getElementById('calendarBoard').innerHTML = headerHtml + `<div class="py-8 text-center text-xs opacity-60">Belum ada unit pada cabang ini.</div>`;
+          return;
+        }
+
+        const rowsHtml = units.map(u => {
+          const br = DB.findBranch(u.branch_id);
+
+          if (u.status === 'maintenance') {
+            return `
+              <div class="flex border-b border-base-300 last:border-b-0 min-h-[48px]">
+                <div class="w-48 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-1">
+                  <span class="truncate" title="${u.name}">${u.name}</span>
+                  ${showBranch && br ? `<span class="text-[11px] opacity-50 shrink-0">${br.code}</span>` : ''}
+                </div>
+                <div class="flex-1 bg-base-100 flex items-center justify-center text-xs opacity-50">
+                  Maintenance
+                </div>
+              </div>
+            `;
+          }
+
+          // Ambil semua booking yang beririsan dengan jendela 7 hari
+          const overlaps = DB.bookings
+            .filter(b => b.unit_id === u.id && b.status !== 'cancelled')
+            .filter(b => new Date(b.pickup_at) < windowEnd && new Date(b.return_at) > windowStart)
+            .sort((a, b) => new Date(a.pickup_at) - new Date(b.pickup_at));
+
+          // Alokasi lane vertikal bila ada jadwal berdekatan/tumpang tindih
+          const laneEnds = [];
+          const placed = overlaps.map(b => {
+            const bStart = new Date(b.pickup_at);
+            const bEnd = new Date(b.return_at);
+            let lane = laneEnds.findIndex(endTime => endTime <= bStart);
+            if (lane === -1) {
+              lane = laneEnds.length;
+              laneEnds.push(bEnd);
+            } else {
+              laneEnds[lane] = bEnd;
+            }
+
+            const clampedStart = bStart < windowStart ? windowStart : bStart;
+            const clampedEnd = bEnd > windowEnd ? windowEnd : bEnd;
+            const leftPct = ((clampedStart - windowStart) / totalMs) * 100;
+            const widthPct = Math.max(3, ((clampedEnd - clampedStart) / totalMs) * 100);
+            const clipLeft = bStart < windowStart;
+            const clipRight = bEnd > windowEnd;
+
+            return { b, lane, leftPct, widthPct, clipLeft, clipRight };
+          });
+
+          const laneHeight = 36;
+          const rowHeight = Math.max(50, placed.length ? (laneEnds.length * laneHeight) + 12 : 50);
+
+          const barsHtml = placed.map(item => {
+            const { b, lane, leftPct, widthPct, clipLeft, clipRight } = item;
+            let barClass = 'bg-warning text-warning-content';
+            if (b.status === 'active') barClass = 'bg-primary text-primary-content';
+            if (b.status === 'returned') barClass = 'bg-base-100 text-base-content border border-base-300 opacity-75';
+
+            const roundClass = `${clipLeft ? 'rounded-l-none' : 'rounded-l-lg'} ${clipRight ? 'rounded-r-none' : 'rounded-r-lg'}`;
+            const topPx = 6 + (lane * laneHeight);
+            const timeLabel = `${Fmt.dt(b.pickup_at)} – ${Fmt.dt(b.return_at)}`;
+
+            return `
+              <div
+                style="left: ${leftPct.toFixed(3)}%; width: ${widthPct.toFixed(3)}%; top: ${topPx}px; height: 30px;"
+                class="absolute z-10 px-2.5 flex items-center justify-between gap-2 overflow-hidden text-xs shadow-none ${barClass} ${roundClass}"
+                title="${b.customer_name} (${timeLabel})"
+              >
+                <span class="font-bold truncate">${b.customer_name}</span>
+                <span class="text-[10px] opacity-90 whitespace-nowrap hidden sm:inline">${b.pickup_at.slice(11, 16)}–${b.return_at.slice(11, 16)}</span>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="flex border-b border-base-300 last:border-b-0" style="min-height: ${rowHeight}px;">
+              <div class="w-48 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-1">
+                <span class="truncate" title="${u.name}">${u.name}</span>
+                ${showBranch && br ? `<span class="text-[11px] opacity-50 shrink-0">${br.code}</span>` : ''}
+              </div>
+              <div class="flex-1 relative">
+                <!-- Background Grid Harian (Klik sel kosong untuk tambah pesanan) -->
+                <div class="absolute inset-0 grid grid-cols-7">
+                  ${days.map(day => `
+                    <div
+                      onclick="BookingModule.openCreateModal(${u.branch_id}, ${u.id}, '${day.key}T10:00', '${day.key}T22:00')"
+                      class="border-r border-base-300 last:border-r-0 hover:bg-base-100 cursor-pointer transition-colors"
+                      title="Klik untuk tambah pesanan ${u.name} pada ${day.label}"
+                    ></div>
+                  `).join('')}
+                </div>
+                <!-- Foreground Continuous Spanning Bars -->
+                ${barsHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        document.getElementById('calendarBoard').innerHTML = headerHtml + rowsHtml;
+      },
+
+      renderTable() {
+        const q = (document.getElementById('bookingSearch')?.value || '').toLowerCase().trim();
+        const showBr = AuthModule.effectiveBranchId() === 'all';
+
+        const rows = DB.bookings
+          .filter(b => AuthModule.inScope(b.branch_id))
+          .filter(b => this.filter === 'open' ? (b.status === 'booked' || b.status === 'active') : b.status === this.filter)
+          .filter(b => {
+            if (!q) return true;
+            const u = DB.findUnit(b.unit_id);
+            return b.customer_name.toLowerCase().includes(q) || (u && u.name.toLowerCase().includes(q));
+          })
+          .sort((a, b) => new Date(a.pickup_at) - new Date(b.pickup_at));
+
+        const tbody = document.getElementById('bookingTableBody');
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-xs opacity-50">Tidak ada pesanan.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map(b => {
+          const u = DB.findUnit(b.unit_id);
+          const vc = b.voucher_id ? DB.findVoucher(b.voucher_id) : null;
+          const br = DB.findBranch(b.branch_id);
+
+          let badge = `<span class="badge badge-sm badge-warning font-semibold">Booking</span>`;
+          let act = `<button onclick="BookingModule.transition(${b.id}, 'active')" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">Diambil</button>`;
+
+          if (b.status === 'active') {
+            badge = `<span class="badge badge-sm badge-primary font-semibold">Disewa</span>`;
+            act = `<button onclick="BookingModule.transition(${b.id}, 'returned')" class="btn btn-xs btn-success rounded-full whitespace-nowrap">Kembali</button>`;
+          } else if (b.status === 'returned') {
+            badge = `<span class="badge badge-sm badge-neutral">Selesai</span>`;
+            act = '';
+          }
+
+          return `
+            <tr>
+              <td class="font-semibold text-sm">${b.customer_name}</td>
+              <td class="text-sm">
+                ${u ? u.name : '-'}
+                ${showBr && br ? `<span class="text-xs opacity-50 ml-1">(${br.name})</span>` : ''}
+              </td>
+              <td class="text-xs sm:text-sm whitespace-nowrap">${Fmt.dt(b.pickup_at)}</td>
+              <td class="text-xs sm:text-sm whitespace-nowrap">${Fmt.dt(b.return_at)}</td>
+              <td class="text-xs">${vc ? `<span class="badge badge-xs badge-neutral font-semibold">${vc.code}</span>` : '-'}</td>
+              <td class="text-right whitespace-nowrap">
+                <div class="text-sm font-bold">${Fmt.rp(b.total_amount)}</div>
+                ${b.discount_amount > 0 ? `<div class="text-[11px] text-success">Hemat ${Fmt.rp(b.discount_amount)}</div>` : ''}
+              </td>
+              <td>${badge}</td>
+              <td class="text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button onclick="InvoiceModule.open(${b.id})" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Invoice</button>
+                  ${act}
+                  <button onclick="BookingModule.remove(${b.id})" class="btn btn-xs btn-ghost rounded-full opacity-60 hover:opacity-100">Hapus</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      },
+
+      transition(id, nextStatus) {
+        const b = DB.findBooking(id);
+        if (!b) return;
+        b.status = nextStatus;
+        App.toast(nextStatus === 'active' ? 'Status diubah ke Sedang Disewa' : 'Pesanan selesai dikembalikan');
+        App.renderAll();
+      },
+
+      remove(id) {
+        DB.money_notes.forEach(m => { if (m.booking_id === id) m.booking_id = null; });
+        DB.bookings = DB.bookings.filter(b => b.id !== id);
+        App.toast('Pesanan dihapus');
+        App.renderAll();
+      },
+
+      openCreateModal(branchId = null, unitId = null, pickup = null, ret = null) {
+        document.getElementById('waPasteBox').value = '';
+        document.getElementById('conflictAlert').classList.add('hidden');
+        document.getElementById('bfName').value = '';
+        document.getElementById('bfPhone').value = '';
+
+        const eff = AuthModule.effectiveBranchId();
+        const wrap = document.getElementById('bfBranchWrap');
+        const sel = document.getElementById('bfBranch');
+
+        if (eff === 'all') {
+          wrap.classList.remove('hidden');
+          sel.innerHTML = DB.branches.map(b => `<option value="${b.id}" ${branchId === b.id ? 'selected' : ''}>Cabang ${b.name}</option>`).join('');
+        } else {
+          wrap.classList.add('hidden');
+          sel.innerHTML = `<option value="${eff}" selected>${eff}</option>`;
+        }
+
+        document.getElementById('bfPickup').value = pickup || Fmt.isoLocal(new Date(DB.simNow.getTime() + 60 * 60000));
+        document.getElementById('bfReturn').value = ret || Fmt.isoLocal(new Date(DB.simNow.getTime() + 25 * 60 * 60000));
+
+        this.syncModalDropdowns(unitId);
+        document.getElementById('bookingModal').showModal();
+      },
+
+      syncModalDropdowns(selectedUnitId = null) {
+        const branchId = Number(document.getElementById('bfBranch').value);
+        const units = DB.units.filter(u => u.branch_id === branchId && u.status === 'ready');
+        document.getElementById('bfUnit').innerHTML = units.map(u =>
+          `<option value="${u.id}" ${selectedUnitId === u.id ? 'selected' : ''}>${u.name}</option>`
+        ).join('');
+
+        // Hanya tampilkan voucher yang aktif, kuota tersedia, dan berlaku di cabang ini
+        const eligibleVouchers = DB.vouchers.filter(v => {
+          if (!v.is_active) return false;
+          if (v.quota !== null && v.used_count >= v.quota) return false;
+          return DB.voucherAppliesToBranch(v, branchId);
+        });
+
+        document.getElementById('bfVoucher').innerHTML = `<option value="">Tanpa Voucher</option>` +
+          eligibleVouchers.map(v => `<option value="${v.id}">${v.code} — ${v.name} (${Fmt.voucherValue(v)})</option>`).join('');
+
+        this.onUnitOrTimeChange();
+      },
+
+      onUnitOrTimeChange() {
+        const u = DB.findUnit(document.getElementById('bfUnit').value);
+        if (u) {
+          document.getElementById('bfRate').value = u.daily_rate || 0;
+        }
+        this.validateWindow();
+        this.recalcPrice();
+      },
+
+      computePricing() {
+        const pVal = document.getElementById('bfPickup').value;
+        const rVal = document.getElementById('bfReturn').value;
+        const dailyRate = Math.max(0, Number(document.getElementById('bfRate').value || 0));
+        const voucherId = document.getElementById('bfVoucher').value;
+        const vc = voucherId ? DB.findVoucher(voucherId) : null;
+
+        if (!pVal || !rVal || new Date(rVal) <= new Date(pVal)) {
+          return { hours: 0, subtotal: 0, discount: 0, total: 0, voucherNote: '', voucherApplied: false, vc: null };
+        }
+
+        const hours = Math.max(1, Math.round((new Date(rVal) - new Date(pVal)) / 3600000));
+        const subtotal = Math.round((dailyRate / 24) * hours / 500) * 500;
+        let discount = 0;
+        let voucherNote = '';
+        let voucherApplied = false;
+
+        if (vc) {
+          if (vc.min_duration_hours && hours < vc.min_duration_hours) {
+            voucherNote = `Voucher ${vc.code} butuh minimal sewa ${vc.min_duration_hours} jam (saat ini ${hours} jam).`;
+          } else {
+            voucherApplied = true;
+            if (vc.discount_type === 'fixed') {
+              discount = Math.min(subtotal, vc.discount_value);
+            } else if (vc.discount_type === 'percent') {
+              discount = Math.round(subtotal * (vc.discount_value / 100));
+              if (vc.max_discount) discount = Math.min(discount, vc.max_discount);
+            } else if (vc.discount_type === 'free_duration') {
+              const freeHours = Math.min(hours, vc.discount_value);
+              discount = Math.round((dailyRate / 24) * freeHours / 500) * 500;
+            }
+          }
+        }
+
+        const total = Math.max(0, subtotal - discount);
+        return { hours, subtotal, discount, total, voucherNote, voucherApplied, vc };
+      },
+
+      recalcPrice() {
+        const calc = this.computePricing();
+        const daysTxt = calc.hours >= 24 ? ` (${(calc.hours / 24).toFixed(calc.hours % 24 === 0 ? 0 : 1)} hari)` : '';
+
+        document.getElementById('sumDuration').textContent = calc.hours > 0 ? `${calc.hours} jam${daysTxt}` : '-';
+        document.getElementById('sumSubtotal').textContent = Fmt.rp(calc.subtotal);
+        document.getElementById('sumTotal').textContent = Fmt.rp(calc.total);
+
+        const discRow = document.getElementById('sumDiscountRow');
+        const noteEl = document.getElementById('sumVoucherNote');
+
+        if (calc.voucherApplied && calc.discount > 0) {
+          discRow.classList.remove('hidden');
+          document.getElementById('sumDiscountLabel').textContent = `Voucher (${calc.vc.code})`;
+          document.getElementById('sumDiscountVal').textContent = `- ${Fmt.rp(calc.discount)}`;
+        } else {
+          discRow.classList.add('hidden');
+        }
+
+        if (calc.voucherNote) {
+          noteEl.textContent = calc.voucherNote;
+          noteEl.classList.remove('hidden');
+        } else {
+          noteEl.classList.add('hidden');
+        }
+      },
+
+      validateWindow() {
+        const unitId = document.getElementById('bfUnit').value;
+        const pVal = document.getElementById('bfPickup').value;
+        const rVal = document.getElementById('bfReturn').value;
+        const alertBox = document.getElementById('conflictAlert');
+        const submitBtn = document.getElementById('bfSubmitBtn');
+
+        if (!unitId || !pVal || !rVal) {
+          alertBox.classList.add('hidden');
+          submitBtn.disabled = false;
+          return true;
+        }
+        if (new Date(rVal) <= new Date(pVal)) {
+          alertBox.textContent = 'Jam pengembalian harus setelah pengambilan.';
+          alertBox.classList.remove('hidden');
+          submitBtn.disabled = true;
+          return false;
+        }
+        const hit = this.findConflict(unitId, pVal, rVal);
+        if (hit) {
+          alertBox.textContent = `Jadwal bentrok dengan pesanan ${hit.customer_name} (${Fmt.dt(hit.pickup_at)} – ${Fmt.dt(hit.return_at)}).`;
+          alertBox.classList.remove('hidden');
+          submitBtn.disabled = true;
+          return false;
+        }
+        alertBox.classList.add('hidden');
+        submitBtn.disabled = false;
+        return true;
+      },
+
+      save(e) {
+        e.preventDefault();
+        if (!this.validateWindow()) return;
+
+        const nextId = Math.max(1000, ...DB.bookings.map(b => b.id)) + 1;
+        const branchId = Number(document.getElementById('bfBranch').value);
+        const unitId = Number(document.getElementById('bfUnit').value);
+        const customerName = document.getElementById('bfName').value.trim();
+        const customerPhone = document.getElementById('bfPhone').value.trim();
+        const calc = this.computePricing();
+        const voucherId = calc.voucherApplied && calc.vc ? calc.vc.id : null;
+        const br = DB.findBranch(branchId);
+        const invoiceToken = `inv-${(br ? br.code : 'rn').toLowerCase()}-${nextId}`;
+
+        if (voucherId) {
+          calc.vc.used_count += 1;
+        }
+
+        DB.bookings.push({
+          id: nextId,
+          invoice_token: invoiceToken,
+          branch_id: branchId,
+          unit_id: unitId,
+          voucher_id: voucherId,
+          created_by: AuthModule.user().id,
+          customer_name: customerName,
+          customer_phone: customerPhone,
+          pickup_at: document.getElementById('bfPickup').value,
+          return_at: document.getElementById('bfReturn').value,
+          subtotal: calc.subtotal,
+          discount_amount: calc.discount,
+          total_amount: calc.total,
+          status: 'booked'
+        });
+
+        // Catat otomatis ke Money Notes bila dicentang & total > 0
+        if (document.getElementById('bfAutoCash').checked && calc.total > 0) {
+          const u = DB.findUnit(unitId);
+          const nextNoteId = Math.max(500, ...DB.money_notes.map(m => m.id)) + 1;
+          DB.money_notes.push({
+            id: nextNoteId,
+            branch_id: branchId,
+            booking_id: nextId,
+            created_by: AuthModule.user().id,
+            type: 'income',
+            amount: calc.total,
+            payment_method: document.getElementById('bfPayMethod').value,
+            trans_date: Fmt.isoLocal(DB.simNow).slice(0, 10),
+            note: `Sewa ${u ? u.name : ''} - ${customerName}${voucherId ? ` (${calc.vc.code})` : ''}`
+          });
+        }
+
+        document.getElementById('bookingModal').close();
+        App.toast(`Pesanan disimpan (${Fmt.rp(calc.total)})`);
+        App.renderAll();
+      }
+    };
+
+    const CatalogModule = {
+      render() {
+        const eff = AuthModule.effectiveBranchId();
+        const isAll = eff === 'all';
+
+        const uBr = document.getElementById('newUnitBranch');
+        if (isAll) {
+          uBr.classList.remove('hidden');
+          uBr.innerHTML = DB.branches.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+        } else {
+          uBr.classList.add('hidden');
+        }
+
+        const units = DB.units.filter(u => AuthModule.inScope(u.branch_id));
+        document.getElementById('unitListBody').innerHTML = units.length
+          ? units.map(u => {
+              const br = DB.findBranch(u.branch_id);
+              const activeOrder = DB.bookings.find(b => b.unit_id === u.id && b.status === 'active');
+              let badge = `<span class="badge badge-xs badge-success font-semibold">Ready</span>`;
+              if (u.status === 'maintenance') badge = `<span class="badge badge-xs badge-neutral">Maintenance</span>`;
+              else if (activeOrder) badge = `<span class="badge badge-xs badge-primary font-semibold">Disewa</span>`;
+
+              return `
+                <div class="px-4 py-3 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="text-sm font-medium truncate">${u.name}</div>
+                    <div class="text-xs opacity-55">${Fmt.rp(u.daily_rate)}/24 jam${isAll && br ? ` • ${br.name}` : ''}</div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    ${badge}
+                    <button onclick="CatalogModule.toggleMaint(${u.id})" class="btn btn-xs btn-ghost rounded-full">${u.status === 'ready' ? 'Maint' : 'Ready'}</button>
+                    <button onclick="CatalogModule.deleteUnit(${u.id})" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : `<div class="px-4 py-8 text-center text-xs opacity-50">Belum ada unit.</div>`;
+
+        // Render Vouchers (berlaku untuk scope cabang aktif)
+        const vouchers = DB.vouchers.filter(v => DB.voucherAppliesToBranch(v, eff));
+        document.getElementById('voucherListBody').innerHTML = vouchers.length
+          ? vouchers.map(v => {
+              const bIds = DB.voucherBranchIds(v.id);
+              const branchNames = v.apply_all_branches
+                ? 'Semua Cabang'
+                : (bIds.map(id => DB.findBranch(id)?.name).filter(Boolean).join(', ') || 'Belum dipilih');
+
+              const minTxt = v.min_duration_hours ? `Min. ${v.min_duration_hours} jam` : 'Tanpa minimal sewa';
+              const quotaTxt = v.quota ? `Terpakai ${v.used_count}/${v.quota}` : `Terpakai ${v.used_count} (tanpa batas)`;
+              const periodTxt = (v.starts_at || v.ends_at) ? `${v.starts_at || '...'} s/d ${v.ends_at || '...'}` : 'Berlaku seterusnya';
+
+              return `
+                <div class="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="space-y-1 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="badge badge-sm badge-primary font-bold tracking-wide">${v.code}</span>
+                      <span class="text-sm font-bold">${v.name}</span>
+                    </div>
+                    <div class="text-xs font-medium">${Fmt.voucherValue(v)} • ${minTxt}</div>
+                    <div class="text-xs opacity-60">
+                      Cabang: ${branchNames} • ${quotaTxt} • ${periodTxt}
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2 shrink-0">
+                    <input type="checkbox" ${v.is_active ? 'checked' : ''} onchange="CatalogModule.toggleVoucher(${v.id})" class="toggle toggle-sm toggle-success" />
+                    <button onclick="CatalogModule.openVoucherModal(${v.id})" class="btn btn-xs btn-ghost rounded-full">Edit</button>
+                    <button onclick="CatalogModule.deleteVoucher(${v.id})" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : `<div class="px-4 py-8 text-center text-xs opacity-50">Belum ada voucher promo.</div>`;
+      },
+
+      addUnit(e) {
+        e.preventDefault();
+        const el = document.getElementById('newUnitName');
+        const rateEl = document.getElementById('newUnitRate');
+        const name = el.value.trim();
+        if (!name) return;
+        const daily_rate = Math.max(0, Number(rateEl.value || 100000));
+        const eff = AuthModule.effectiveBranchId();
+        const branch_id = eff === 'all' ? Number(document.getElementById('newUnitBranch').value) : Number(eff);
+        const nextId = Math.max(100, ...DB.units.map(u => u.id)) + 1;
+        DB.units.push({ id: nextId, branch_id, name, daily_rate, status: 'ready' });
+        el.value = '';
+        rateEl.value = '';
+        App.toast('Unit ditambahkan');
+        App.renderAll();
+      },
+
+      toggleMaint(id) {
+        const u = DB.findUnit(id);
+        if (u) {
+          u.status = u.status === 'ready' ? 'maintenance' : 'ready';
+          App.renderAll();
+        }
+      },
+
+      deleteUnit(id) {
+        if (DB.bookings.some(b => b.unit_id === id)) {
+          App.toast('Unit punya riwayat pesanan, gunakan status Maint.');
+          return;
+        }
+        DB.units = DB.units.filter(u => u.id !== id);
+        App.toast('Unit dihapus');
+        App.renderAll();
+      },
+
+      openVoucherModal(voucherId = null) {
+        const v = voucherId ? DB.findVoucher(voucherId) : null;
+        const user = AuthModule.user();
+        const eff = AuthModule.effectiveBranchId();
+
+        document.getElementById('vfTitle').textContent = v ? `Edit Voucher ${v.code}` : 'Buat Voucher Promo';
+        document.getElementById('vfId').value = v ? v.id : '';
+        document.getElementById('vfCode').value = v ? v.code : '';
+        document.getElementById('vfName').value = v ? v.name : '';
+        document.getElementById('vfType').value = v ? v.discount_type : 'fixed';
+        document.getElementById('vfValue').value = v ? v.discount_value : '';
+        document.getElementById('vfMaxDisc').value = v && v.max_discount ? v.max_discount : '';
+        document.getElementById('vfMinHours').value = v && v.min_duration_hours ? v.min_duration_hours : '';
+        document.getElementById('vfQuota').value = v && v.quota ? v.quota : '';
+        document.getElementById('vfStartsAt').value = v && v.starts_at ? v.starts_at : '2026-12-26';
+        document.getElementById('vfEndsAt').value = v && v.ends_at ? v.ends_at : '2027-01-31';
+
+        const allBox = document.getElementById('vfAllBranches');
+        if (user.role === 'admin_toko') {
+          allBox.checked = false;
+          allBox.disabled = true;
+        } else {
+          allBox.disabled = false;
+          allBox.checked = v ? v.apply_all_branches : (eff === 'all');
+        }
+
+        const selectedBranchIds = v
+          ? DB.voucherBranchIds(v.id)
+          : (eff === 'all' ? DB.branches.map(b => b.id) : [Number(eff)]);
+
+        document.getElementById('vfBranchCheckboxes').innerHTML = DB.branches.map(b => {
+          const checked = selectedBranchIds.includes(b.id);
+          const lockedForAdmin = user.role === 'admin_toko' && b.id !== user.branch_id;
+          return `
+            <label class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-200 border border-base-300 text-xs cursor-pointer ${lockedForAdmin ? 'opacity-40 pointer-events-none' : ''}">
+              <input type="checkbox" name="vfBranchItem" value="${b.id}" ${checked ? 'checked' : ''} class="checkbox checkbox-xs checkbox-primary" />
+              <span>${b.name}</span>
+            </label>
+          `;
+        }).join('');
+
+        this.syncVoucherFormFields();
+        this.syncVoucherBranchCheckboxes();
+        document.getElementById('voucherModal').showModal();
+      },
+
+      syncVoucherFormFields() {
+        const type = document.getElementById('vfType').value;
+        const lbl = document.getElementById('vfValueLabel');
+        const maxWrap = document.getElementById('vfMaxDiscWrap');
+        if (type === 'fixed') {
+          lbl.textContent = 'Nominal Potongan (Rp)';
+          maxWrap.classList.add('hidden');
+        } else if (type === 'percent') {
+          lbl.textContent = 'Diskon (%)';
+          maxWrap.classList.remove('hidden');
+        } else {
+          lbl.textContent = 'Gratis Durasi (Jam)';
+          maxWrap.classList.add('hidden');
+        }
+      },
+
+      syncVoucherBranchCheckboxes() {
+        const isAll = document.getElementById('vfAllBranches').checked;
+        document.getElementById('vfBranchCheckboxes').classList.toggle('opacity-40', isAll);
+        document.getElementById('vfBranchCheckboxes').classList.toggle('pointer-events-none', isAll);
+      },
+
+      saveVoucher(e) {
+        e.preventDefault();
+        const idVal = document.getElementById('vfId').value;
+        const code = document.getElementById('vfCode').value.trim().toUpperCase().replace(/\s+/g, '');
+        const name = document.getElementById('vfName').value.trim();
+        const discount_type = document.getElementById('vfType').value;
+        const discount_value = Number(document.getElementById('vfValue').value);
+        const maxVal = document.getElementById('vfMaxDisc').value;
+        const minVal = document.getElementById('vfMinHours').value;
+        const quotaVal = document.getElementById('vfQuota').value;
+        const starts_at = document.getElementById('vfStartsAt').value || null;
+        const ends_at = document.getElementById('vfEndsAt').value || null;
+        const apply_all_branches = document.getElementById('vfAllBranches').checked;
+
+        const checkedBranchIds = Array.from(document.querySelectorAll('input[name="vfBranchItem"]:checked')).map(el => Number(el.value));
+        if (!apply_all_branches && checkedBranchIds.length === 0) {
+          App.toast('Pilih minimal 1 cabang atau centang Semua Cabang');
+          return;
+        }
+
+        let voucherId;
+        if (idVal) {
+          voucherId = Number(idVal);
+          const existing = DB.findVoucher(voucherId);
+          Object.assign(existing, {
+            code, name, discount_type, discount_value,
+            max_discount: discount_type === 'percent' && maxVal ? Number(maxVal) : null,
+            min_duration_hours: minVal ? Number(minVal) : null,
+            quota: quotaVal ? Number(quotaVal) : null,
+            starts_at, ends_at, apply_all_branches
+          });
+        } else {
+          voucherId = Math.max(0, ...DB.vouchers.map(v => v.id)) + 1;
+          DB.vouchers.push({
+            id: voucherId,
+            code, name, discount_type, discount_value,
+            max_discount: discount_type === 'percent' && maxVal ? Number(maxVal) : null,
+            min_duration_hours: minVal ? Number(minVal) : null,
+            quota: quotaVal ? Number(quotaVal) : null,
+            used_count: 0,
+            starts_at, ends_at, apply_all_branches,
+            is_active: true
+          });
+        }
+
+        // Sync tabel relasional branch_voucher
+        DB.branch_voucher = DB.branch_voucher.filter(bv => bv.voucher_id !== voucherId);
+        if (!apply_all_branches) {
+          checkedBranchIds.forEach(branch_id => DB.branch_voucher.push({ branch_id, voucher_id: voucherId }));
+        }
+
+        document.getElementById('voucherModal').close();
+        App.toast(`Voucher ${code} disimpan`);
+        App.renderAll();
+      },
+
+      toggleVoucher(id) {
+        const v = DB.findVoucher(id);
+        if (v) v.is_active = !v.is_active;
+      },
+
+      deleteVoucher(id) {
+        DB.bookings.forEach(b => { if (b.voucher_id === id) b.voucher_id = null; });
+        DB.branch_voucher = DB.branch_voucher.filter(bv => bv.voucher_id !== id);
+        DB.vouchers = DB.vouchers.filter(v => v.id !== id);
+        App.toast('Voucher dihapus');
+        App.renderAll();
+      }
+    };
+
+    const FinanceModule = {
+      filter: 'all',
+
+      setFilter(f) {
+        this.filter = f;
+        document.querySelectorAll('[data-mf]').forEach(btn => {
+          const active = btn.getAttribute('data-mf') === f;
+          btn.classList.toggle('btn-primary', active);
+          btn.classList.toggle('btn-ghost', !active);
+        });
+        this.render();
+      },
+
+      render() {
+        const eff = AuthModule.effectiveBranchId();
+        const mnBr = document.getElementById('mnBranch');
+
+        if (eff === 'all') {
+          mnBr.classList.remove('hidden');
+          mnBr.innerHTML = DB.branches.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+        } else {
+          mnBr.classList.add('hidden');
+        }
+
+        const scoped = DB.money_notes.filter(m => AuthModule.inScope(m.branch_id));
+        const sumIn = scoped.filter(m => m.type === 'income').reduce((s, m) => s + m.amount, 0);
+        const sumOut = scoped.filter(m => m.type === 'expense').reduce((s, m) => s + m.amount, 0);
+
+        document.getElementById('mnTotalIn').textContent = Fmt.rp(sumIn);
+        document.getElementById('mnTotalOut').textContent = Fmt.rp(sumOut);
+        document.getElementById('mnNet').textContent = Fmt.rp(sumIn - sumOut);
+
+        const rows = scoped
+          .filter(m => this.filter === 'all' || m.type === this.filter)
+          .slice()
+          .reverse();
+
+        const tbody = document.getElementById('moneyTableBody');
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-xs opacity-50">Belum ada catatan keuangan.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map(m => {
+          const br = DB.findBranch(m.branch_id);
+          const inc = m.type === 'income';
+          return `
+            <tr>
+              <td class="text-xs opacity-70 whitespace-nowrap">${m.trans_date}</td>
+              <td class="text-sm font-medium">${m.note}</td>
+              <td class="text-xs opacity-75">${br ? br.name : '-'}</td>
+              <td class="text-xs opacity-75">${m.payment_method}</td>
+              <td class="text-right text-sm font-bold whitespace-nowrap ${inc ? 'text-success' : 'text-error'}">
+                ${inc ? '+' : '-'} ${Fmt.rp(m.amount)}
+              </td>
+              <td class="text-right">
+                <button onclick="FinanceModule.remove(${m.id})" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      },
+
+      addNote(e) {
+        e.preventDefault();
+        const eff = AuthModule.effectiveBranchId();
+        const branch_id = eff === 'all' ? Number(document.getElementById('mnBranch').value) : Number(eff);
+        const nextId = Math.max(500, ...DB.money_notes.map(m => m.id)) + 1;
+
+        DB.money_notes.push({
+          id: nextId,
+          branch_id,
+          booking_id: null,
+          created_by: AuthModule.user().id,
+          type: document.getElementById('mnType').value,
+          amount: Number(document.getElementById('mnAmount').value),
+          payment_method: document.getElementById('mnMethod').value,
+          trans_date: Fmt.isoLocal(DB.simNow).slice(0, 10),
+          note: document.getElementById('mnDesc').value.trim()
+        });
+
+        document.getElementById('mnAmount').value = '';
+        document.getElementById('mnDesc').value = '';
+        App.toast('Catatan disimpan');
+        App.renderAll();
+      },
+
+      remove(id) {
+        DB.money_notes = DB.money_notes.filter(m => m.id !== id);
+        App.renderAll();
+      }
+    };
+
+    const RecapModule = {
+      setScope(val) {
+        if (AuthModule.user().role !== 'owner') return;
+        AuthModule.ownerBranchFilter = val === 'all' ? 'all' : Number(val);
+        App.renderAll();
+      },
+
+      render() {
+        const ym = document.getElementById('rekapMonth').value || '2026-12';
+        const user = AuthModule.user();
+        const isOwner = user.role === 'owner';
+        const eff = AuthModule.effectiveBranchId();
+
+        const scopeBar = document.getElementById('rkOwnerScopeBar');
+        const adminLabel = document.getElementById('rkAdminScopeLabel');
+
+        if (isOwner) {
+          scopeBar.classList.remove('hidden');
+          adminLabel.classList.add('hidden');
+          scopeBar.innerHTML =
+            `<button onclick="RecapModule.setScope('all')" class="btn btn-sm rounded-full whitespace-nowrap ${eff === 'all' ? 'btn-primary' : 'btn-ghost'}">Semua Cabang</button>` +
+            DB.branches.map(b =>
+              `<button onclick="RecapModule.setScope(${b.id})" class="btn btn-sm rounded-full whitespace-nowrap ${Number(eff) === b.id ? 'btn-primary' : 'btn-ghost'}">${b.name}</button>`
+            ).join('');
+        } else {
+          scopeBar.classList.add('hidden');
+          adminLabel.classList.remove('hidden');
+          const br = DB.findBranch(eff);
+          adminLabel.textContent = `Rekap Cabang ${br ? br.name : ''}`;
+        }
+
+        const orders = DB.bookings.filter(b => AuthModule.inScope(b.branch_id) && b.pickup_at.startsWith(ym));
+        const notes = DB.money_notes.filter(m => AuthModule.inScope(m.branch_id) && m.trans_date.startsWith(ym));
+        const units = DB.units.filter(u => AuthModule.inScope(u.branch_id));
+
+        const inc = notes.filter(n => n.type === 'income').reduce((s, n) => s + n.amount, 0);
+        const qris = notes.filter(n => n.type === 'income' && n.payment_method === 'QRIS').reduce((s, n) => s + n.amount, 0);
+        const exp = notes.filter(n => n.type === 'expense').reduce((s, n) => s + n.amount, 0);
+
+        const activeCount = orders.filter(o => o.status === 'active').length;
+        const doneCount = orders.filter(o => o.status === 'returned').length;
+
+        document.getElementById('rkTotalOrders').textContent = orders.length;
+        document.getElementById('rkOrdersSub').textContent = `${activeCount} sedang disewa, ${doneCount} selesai`;
+        document.getElementById('rkIncome').textContent = Fmt.rp(inc);
+        document.getElementById('rkIncomeSub').textContent = `QRIS ${Fmt.rp(qris)}`;
+        document.getElementById('rkExpense').textContent = Fmt.rp(exp);
+        document.getElementById('rkExpenseSub').textContent = `${notes.filter(n => n.type === 'expense').length} catatan keluar`;
+        document.getElementById('rkNet').textContent = Fmt.rp(inc - exp);
+        document.getElementById('rkUnitReadySub').textContent = `${units.filter(u => u.status === 'ready').length} dari ${units.length} unit ready`;
+
+        const branchSec = document.getElementById('rkBranchSection');
+        const unitSec = document.getElementById('rkUnitSection');
+        const resetBtn = document.getElementById('rkResetAllBtn');
+
+        if (isOwner) {
+          branchSec.classList.remove('hidden');
+          unitSec.className = 'lg:col-span-5 space-y-3';
+          resetBtn.classList.toggle('hidden', eff === 'all');
+
+          let tOrders = 0, tIn = 0, tOut = 0;
+          document.getElementById('rkBranchBody').innerHTML = DB.branches.map(b => {
+            const oLen = DB.bookings.filter(o => o.branch_id === b.id && o.pickup_at.startsWith(ym)).length;
+            const bIn = DB.money_notes.filter(m => m.branch_id === b.id && m.trans_date.startsWith(ym) && m.type === 'income').reduce((s, m) => s + m.amount, 0);
+            const bOut = DB.money_notes.filter(m => m.branch_id === b.id && m.trans_date.startsWith(ym) && m.type === 'expense').reduce((s, m) => s + m.amount, 0);
+            const selected = Number(eff) === b.id;
+
+            tOrders += oLen;
+            tIn += bIn;
+            tOut += bOut;
+
+            return `
+              <tr onclick="RecapModule.setScope('${selected ? 'all' : b.id}')" class="cursor-pointer hover:bg-base-100 ${selected ? 'bg-base-100 font-semibold' : ''}">
+                <td class="text-sm">${b.name}</td>
+                <td class="text-right text-sm">${oLen}</td>
+                <td class="text-right text-sm text-success whitespace-nowrap">${Fmt.rp(bIn)}</td>
+                <td class="text-right text-sm text-error whitespace-nowrap">${Fmt.rp(bOut)}</td>
+                <td class="text-right text-sm font-bold whitespace-nowrap">${Fmt.rp(bIn - bOut)}</td>
+              </tr>
+            `;
+          }).join('');
+
+          document.getElementById('rkBranchFoot').innerHTML = `
+            <tr>
+              <td class="text-sm">Total Semua Cabang</td>
+              <td class="text-right text-sm">${tOrders}</td>
+              <td class="text-right text-sm text-success whitespace-nowrap">${Fmt.rp(tIn)}</td>
+              <td class="text-right text-sm text-error whitespace-nowrap">${Fmt.rp(tOut)}</td>
+              <td class="text-right text-sm whitespace-nowrap">${Fmt.rp(tIn - tOut)}</td>
+            </tr>
+          `;
+        } else {
+          branchSec.classList.add('hidden');
+          unitSec.className = 'lg:col-span-12 space-y-3';
+        }
+
+        document.getElementById('rkUnitBody').innerHTML = units.map(u => {
+          const br = DB.findBranch(u.branch_id);
+          const freq = orders.filter(o => o.unit_id === u.id).length;
+          return `
+            <tr>
+              <td class="text-sm font-medium">${u.name}</td>
+              <td class="text-xs opacity-70">${br ? br.name : '-'}</td>
+              <td class="text-right text-sm font-semibold">${freq}x</td>
+            </tr>
+          `;
+        }).join('');
+      }
+    };
+
+    const App = {
+      activeMenu: 'pesanan',
+
+      init() {
+        document.getElementById('accountSelect').addEventListener('change', e => {
+          AuthModule.currentUserId = Number(e.target.value);
+          this.renderAll();
+        });
+
+        document.getElementById('branchFilter').addEventListener('change', e => {
+          AuthModule.ownerBranchFilter = e.target.value;
+          this.renderAll();
+        });
+
+        NotificationModule.startAlarmLoop();
+        this.renderAll();
+      },
+
+      switchMenu(menu) {
+        this.activeMenu = menu;
+        ['pesanan', 'unit', 'keuangan', 'rekap'].forEach(m => {
+          document.getElementById(`view-${m}`).classList.toggle('hidden', m !== menu);
+        });
+        document.querySelectorAll('[data-nav]').forEach(btn => {
+          const active = btn.getAttribute('data-nav') === menu;
+          btn.classList.toggle('btn-primary', active);
+          btn.classList.toggle('btn-ghost', !active);
+        });
+        document.querySelectorAll('[data-dock]').forEach(btn => {
+          btn.classList.toggle('dock-active', btn.getAttribute('data-dock') === menu);
+        });
+        this.renderAll();
+      },
+
+      toggleTheme() {
+        const html = document.documentElement;
+        const next = html.getAttribute('data-theme') === 'rentalin-dark' ? 'rentalin-light' : 'rentalin-dark';
+        html.setAttribute('data-theme', next);
+        document.getElementById('themeToggleBtn').textContent = next === 'rentalin-dark' ? 'Terang' : 'Gelap';
+      },
+
+      toast(msg) {
+        const box = document.getElementById('toastBox');
+        document.getElementById('toastMsg').textContent = msg;
+        box.classList.remove('hidden');
+        clearTimeout(this._t);
+        this._t = setTimeout(() => box.classList.add('hidden'), 2200);
+      },
+
+      renderAll() {
+        AuthModule.renderHeader();
+        NotificationModule.render();
+        BookingModule.renderCalendar();
+        BookingModule.renderTable();
+        CatalogModule.render();
+        FinanceModule.render();
+        RecapModule.render();
+      }
+    };
+
+    App.init();
+  </script>
+</body>
+</html>
