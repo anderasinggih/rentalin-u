@@ -25,12 +25,12 @@
     <form method="POST" action="{{ route('login.attempt') }}" class="space-y-3">
       @csrf
       <div>
-        <label class="text-xs opacity-65 pl-1">Email</label>
-        <input id="loginEmail" name="email" type="email" value="{{ old('email', 'owner@rentalin.test') }}" required autofocus class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-1" />
+        <label for="loginEmail" class="text-xs opacity-65 pl-1">Email</label>
+        <input id="loginEmail" name="email" type="email" autocomplete="email" value="{{ old('email', 'owner@rentalin.test') }}" required autofocus class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-1" />
       </div>
       <div>
-        <label class="text-xs opacity-65 pl-1">Password</label>
-        <input id="loginPass" name="password" type="password" value="password" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-1" />
+        <label for="loginPass" class="text-xs opacity-65 pl-1">Password</label>
+        <input id="loginPass" name="password" type="password" autocomplete="current-password" value="password" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-1" />
       </div>
       <label class="flex items-center gap-2 text-xs cursor-pointer">
         <input type="checkbox" name="remember" checked class="checkbox checkbox-xs checkbox-primary" />

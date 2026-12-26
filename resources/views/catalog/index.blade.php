@@ -14,18 +14,20 @@
         @endif
       </div>
 
-      <form method="POST" action="{{ route('units.store') }}" class="flex flex-col sm:flex-row gap-2">
+      <form method="POST" action="{{ route('units.store') }}" class="space-y-2">
         @csrf
-        @if(auth()->user()->isOwner() && $activeBranchId === null)
-          <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full sm:w-32">
-            @foreach($branches as $br)
-              <option value="{{ $br->id }}">{{ $br->name }}</option>
-            @endforeach
-          </select>
-        @endif
-        <input name="name" type="text" required placeholder="Nama HH (mis: iPhone 13 Pink #2)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 px-4" />
-        <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif/24j" class="input input-sm bg-base-200 border border-base-300 rounded-full sm:w-28 px-3" />
-        <button type="submit" class="btn btn-sm btn-primary rounded-full px-4 whitespace-nowrap">Tambah</button>
+        <input name="name" type="text" required placeholder="Nama HH (mis: iPhone 13 Pink #2)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full px-4" />
+        <div class="flex flex-wrap gap-2">
+          @if(auth()->user()->isOwner() && $activeBranchId === null)
+            <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full flex-1 min-w-[120px]">
+              @foreach($branches as $br)
+                <option value="{{ $br->id }}">{{ $br->name }}</option>
+              @endforeach
+            </select>
+          @endif
+          <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif / 24 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 min-w-[130px] px-4" />
+          <button type="submit" class="btn btn-sm btn-primary rounded-full px-5 whitespace-nowrap">Tambah</button>
+        </div>
       </form>
 
       <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
