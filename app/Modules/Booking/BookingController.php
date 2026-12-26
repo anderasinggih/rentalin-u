@@ -4,16 +4,19 @@ namespace App\Modules\Booking;
 
 use App\Core\ActivityRecorder;
 use App\Core\BranchContext;
+use App\Core\Qris;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\MoneyNote;
+use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\Voucher;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -38,13 +41,16 @@ class BookingController extends Controller
         )->get()->groupBy('unit_id');
 
         $statusFilter = $request->query('status', 'open');
+        $payFilter = $request->query('pay') === 'waiting' ? 'waiting' : null;
         $search = trim((string) $request->query('q', ''));
 
         $bookingsQuery = BranchContext::applyScope(
             Booking::query()->with(['branch', 'unit', 'voucher'])
         );
 
-        if ($statusFilter === 'open') {
+        if ($payFilter === 'waiting') {
+            $bookingsQuery->where('payment_status', 'waiting');
+        } elseif ($statusFilter === 'open') {
             $bookingsQuery->whereIn('status', ['booked', 'active']);
         } elseif (in_array($statusFilter, ['booked', 'active', 'returned', 'cancelled'], true)) {
             $bookingsQuery->where('status', $statusFilter);
@@ -59,6 +65,10 @@ class BookingController extends Controller
         }
 
         $bookings = $bookingsQuery->orderBy('pickup_at')->get();
+
+        $waitingCount = BranchContext::applyScope(
+            Booking::query()->where('payment_status', 'waiting')
+        )->count();
 
         $allReadyUnits = BranchContext::applyScope(
             Unit::query()->where('status', 'ready')->orderBy('name')
@@ -92,6 +102,9 @@ class BookingController extends Controller
             'calendarBookings' => $calendarBookings,
             'bookings' => $bookings,
             'statusFilter' => $statusFilter,
+            'payFilter' => $payFilter,
+            'waitingCount' => $waitingCount,
+            'qrisReady' => Qris::isValid((string) Setting::get('qris_static', '')),
             'search' => $search,
             'readyUnitsJson' => $allReadyUnits->map(fn (Unit $u) => [
                 'id' => $u->id,
@@ -117,8 +130,6 @@ class BookingController extends Controller
             'return_at' => ['required', 'date', 'after:pickup_at'],
             'daily_rate' => ['required', 'integer', 'min:0'],
             'raw_text' => ['nullable', 'string'],
-            'auto_cash' => ['nullable', 'boolean'],
-            'payment_method' => ['nullable', 'in:QRIS,Tunai,Transfer'],
         ]);
 
         $unit = Unit::query()->findOrFail($data['unit_id']);
@@ -182,21 +193,10 @@ class BookingController extends Controller
             'discount_amount' => $discount,
             'total_amount' => $total,
             'status' => 'booked',
+            'payment_status' => $total === 0 ? 'paid' : 'unpaid',
+            'paid_at' => $total === 0 ? now() : null,
             'raw_text' => $data['raw_text'] ?? null,
         ]);
-
-        if ($request->boolean('auto_cash') && $total > 0) {
-            MoneyNote::create([
-                'branch_id' => $unit->branch_id,
-                'booking_id' => $booking->id,
-                'created_by' => $user->id,
-                'type' => 'income',
-                'amount' => $total,
-                'payment_method' => $data['payment_method'] ?? 'QRIS',
-                'trans_date' => now()->toDateString(),
-                'note' => "Sewa {$unit->name} - {$booking->customer_name}".($appliedVoucher ? " ({$appliedVoucher->code})" : ''),
-            ]);
-        }
 
         ActivityRecorder::record(
             'booking.created',
@@ -204,15 +204,119 @@ class BookingController extends Controller
             $unit->branch_id
         );
 
+        // Semua pembayaran lewat QRIS dinamis: langsung arahkan ke halaman bayar.
+        if ($total > 0) {
+            return redirect()->route('bookings.pay', $booking)
+                ->with('status', "Pesanan {$booking->customer_name} tersimpan. Silakan lanjutkan pembayaran QRIS.");
+        }
+
         return redirect()->route('bookings.index')->with('status', "Pesanan {$booking->customer_name} tersimpan.");
+    }
+
+    public function pay(Booking $booking): View
+    {
+        $this->authorizeBranch($booking);
+        $booking->load(['branch', 'unit', 'voucher', 'approver']);
+
+        $static = (string) Setting::get('qris_static', '');
+        $qrisReady = Qris::isValid($static);
+        $payload = null;
+
+        if ($qrisReady && $booking->payment_status !== 'paid' && $booking->total_amount > 0) {
+            $payload = Qris::toDynamic($static, (int) $booking->total_amount);
+        }
+
+        return view('bookings.pay', [
+            'booking' => $booking,
+            'qrisReady' => $qrisReady,
+            'qrisPayload' => $payload,
+            'merchant' => $qrisReady ? Qris::merchantName($static) : null,
+        ]);
+    }
+
+    public function requestPayment(Booking $booking): RedirectResponse
+    {
+        $this->authorizeBranch($booking);
+
+        if ($booking->payment_status !== 'unpaid') {
+            return back();
+        }
+
+        $booking->update([
+            'payment_status' => 'waiting',
+            'payment_requested_at' => now(),
+        ]);
+
+        ActivityRecorder::record(
+            'payment.requested',
+            "Mengajukan ACC pembayaran QRIS {$booking->customer_name} (Rp ".number_format($booking->total_amount, 0, ',', '.').')',
+            $booking->branch_id
+        );
+
+        return back()->with('status', 'Pembayaran diajukan, menunggu ACC Owner.');
+    }
+
+    public function approvePayment(Booking $booking): RedirectResponse
+    {
+        if ($booking->payment_status === 'paid') {
+            return back()->with('status', 'Pembayaran sudah berstatus lunas.');
+        }
+
+        $booking->loadMissing('unit');
+
+        DB::transaction(function () use ($booking) {
+            $booking->update([
+                'payment_status' => 'paid',
+                'paid_at' => now(),
+                'approved_by' => Auth::id(),
+            ]);
+
+            if ($booking->total_amount > 0 && ! $booking->moneyNotes()->where('type', 'income')->exists()) {
+                MoneyNote::create([
+                    'branch_id' => $booking->branch_id,
+                    'booking_id' => $booking->id,
+                    'created_by' => Auth::id(),
+                    'type' => 'income',
+                    'amount' => (int) $booking->total_amount,
+                    'payment_method' => 'QRIS',
+                    'trans_date' => now()->toDateString(),
+                    'note' => 'Pembayaran QRIS '.($booking->unit?->name ?? '').' - '.$booking->customer_name,
+                ]);
+            }
+        });
+
+        ActivityRecorder::record(
+            'payment.approved',
+            "ACC pembayaran QRIS {$booking->customer_name} (Rp ".number_format($booking->total_amount, 0, ',', '.').')',
+            $booking->branch_id
+        );
+
+        return back()->with('status', "Pembayaran {$booking->customer_name} di-ACC dan dicatat ke keuangan.");
+    }
+
+    public function rejectPayment(Booking $booking): RedirectResponse
+    {
+        if ($booking->payment_status !== 'waiting') {
+            return back();
+        }
+
+        $booking->update([
+            'payment_status' => 'unpaid',
+            'payment_requested_at' => null,
+        ]);
+
+        ActivityRecorder::record(
+            'payment.rejected',
+            "Menolak pembayaran QRIS {$booking->customer_name}, status kembali Belum Bayar",
+            $booking->branch_id
+        );
+
+        return back()->with('status', "Pembayaran {$booking->customer_name} ditolak.");
     }
 
     public function updateStatus(Request $request, Booking $booking): RedirectResponse
     {
-        $user = Auth::user();
-        if ($user->isAdminToko() && $booking->branch_id !== $user->branch_id) {
-            abort(403);
-        }
+        $this->authorizeBranch($booking);
 
         $data = $request->validate([
             'status' => ['required', 'in:booked,active,returned,cancelled'],
@@ -233,10 +337,7 @@ class BookingController extends Controller
 
     public function destroy(Booking $booking): RedirectResponse
     {
-        $user = Auth::user();
-        if ($user->isAdminToko() && $booking->branch_id !== $user->branch_id) {
-            abort(403);
-        }
+        $this->authorizeBranch($booking);
 
         $desc = "Menghapus pesanan {$booking->customer_name} ({$booking->unit?->name})";
         $branchId = $booking->branch_id;
@@ -254,6 +355,29 @@ class BookingController extends Controller
             ->where('invoice_token', $token)
             ->firstOrFail();
 
-        return view('invoice.show', ['booking' => $booking]);
+        $static = (string) Setting::get('qris_static', '');
+        $qrisPayload = null;
+
+        if ($booking->payment_status === 'unpaid'
+            && $booking->status !== 'cancelled'
+            && $booking->total_amount > 0
+            && Qris::isValid($static)) {
+            $qrisPayload = Qris::toDynamic($static, (int) $booking->total_amount);
+        }
+
+        return view('invoice.show', [
+            'booking' => $booking,
+            'qrisPayload' => $qrisPayload,
+            'merchant' => $qrisPayload ? Qris::merchantName($static) : null,
+        ]);
+    }
+
+    private function authorizeBranch(Booking $booking): void
+    {
+        $user = Auth::user();
+
+        if ($user->isAdminToko() && $booking->branch_id !== $user->branch_id) {
+            abort(403);
+        }
     }
 }

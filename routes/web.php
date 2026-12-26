@@ -7,6 +7,7 @@ use App\Modules\Catalog\CatalogController;
 use App\Modules\Finance\FinanceController;
 use App\Modules\Notification\NotificationController;
 use App\Modules\Recap\RecapController;
+use App\Modules\Settings\SettingsController;
 use Illuminate\Support\Facades\Route;
 
 // Public Invoice URL (dapat dibuka langsung oleh penyewa & dikirim via wa.me)
@@ -25,6 +26,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/pesanan', [BookingController::class, 'store'])->name('bookings.store');
     Route::patch('/pesanan/{booking}/status', [BookingController::class, 'updateStatus'])->name('bookings.status');
     Route::delete('/pesanan/{booking}', [BookingController::class, 'destroy'])->name('bookings.destroy');
+    Route::get('/pesanan/{booking}/bayar', [BookingController::class, 'pay'])->name('bookings.pay');
+    Route::post('/pesanan/{booking}/bayar/ajukan', [BookingController::class, 'requestPayment'])->name('bookings.pay.request');
 
     // Menu 2: Unit & Voucher Promo
     Route::get('/unit-voucher', [CatalogController::class, 'index'])->name('catalog.index');
@@ -56,5 +59,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('owner.switch-branch');
         Route::post('/branches', [AuthController::class, 'storeBranch'])->name('branches.store');
         Route::post('/users', [AuthController::class, 'storeUser'])->name('users.store');
+
+        // ACC / tolak pembayaran QRIS (hanya Owner)
+        Route::post('/pesanan/{booking}/bayar/acc', [BookingController::class, 'approvePayment'])->name('bookings.pay.approve');
+        Route::post('/pesanan/{booking}/bayar/tolak', [BookingController::class, 'rejectPayment'])->name('bookings.pay.reject');
+
+        // Pengaturan QRIS statis (hanya Owner)
+        Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
+        Route::post('/pengaturan/qris', [SettingsController::class, 'saveQris'])->name('settings.qris');
+        Route::delete('/pengaturan/qris', [SettingsController::class, 'deleteQris'])->name('settings.qris.destroy');
     });
 });

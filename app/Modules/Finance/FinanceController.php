@@ -54,6 +54,13 @@ class FinanceController extends Controller
 
         $branchId = BranchContext::resolveWriteBranchId(isset($data['branch_id']) ? (int) $data['branch_id'] : null);
 
+        // Pemasukan hanya berasal dari pembayaran QRIS dinamis yang di-ACC Owner.
+        if (Auth::user()->isAdminToko() && $data['type'] === 'income') {
+            return back()
+                ->withErrors(['type' => 'Pemasukan dicatat otomatis dari pembayaran QRIS yang di-ACC Owner.'])
+                ->withInput();
+        }
+
         $entry = MoneyNote::create([
             'branch_id' => $branchId,
             'created_by' => Auth::id(),

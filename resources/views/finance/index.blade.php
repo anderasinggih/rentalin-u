@@ -22,7 +22,7 @@
     <form method="POST" action="{{ route('finance.store') }}" class="flex flex-col sm:flex-row flex-wrap gap-2">
       @csrf
       <select name="type" class="select select-sm bg-base-200 border border-base-300 rounded-full sm:w-36 font-medium">
-        <option value="income">Pemasukan</option>
+        @if(auth()->user()->isOwner())<option value="income">Pemasukan</option>@endif
         <option value="expense">Pengeluaran</option>
       </select>
 

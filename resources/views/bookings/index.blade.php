@@ -11,6 +11,12 @@
     $todayStart = now()->subDay()->toDateString();
   @endphp
 
+  @if(auth()->user()->isOwner() && $waitingCount > 0)
+    <a href="{{ route('bookings.index', ['pay' => 'waiting']) }}" class="block bg-warning text-warning-content rounded-2xl px-4 py-2.5 text-sm font-semibold no-print">
+      {{ $waitingCount }} pembayaran menunggu ACC Anda. Klik untuk melihat.
+    </a>
+  @endif
+
   <!-- KALENDER GANTT MENYAMBUNG -->
   <section class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -158,10 +164,14 @@
       <div class="flex flex-wrap items-center gap-1">
         @foreach(['open' => 'Aktif', 'booked' => 'Belum Diambil', 'active' => 'Sedang Disewa', 'returned' => 'Selesai'] as $key => $label)
           <a href="{{ route('bookings.index', ['start' => $windowStart->toDateString(), 'status' => $key, 'q' => $search]) }}"
-             class="btn btn-xs rounded-full whitespace-nowrap {{ $statusFilter === $key ? 'btn-primary' : 'btn-ghost' }}">
+             class="btn btn-xs rounded-full whitespace-nowrap {{ ($statusFilter === $key && ! $payFilter) ? 'btn-primary' : 'btn-ghost' }}">
             {{ $label }}
           </a>
         @endforeach
+        <a href="{{ route('bookings.index', ['start' => $windowStart->toDateString(), 'pay' => 'waiting', 'q' => $search]) }}"
+           class="btn btn-xs rounded-full whitespace-nowrap {{ $payFilter === 'waiting' ? 'btn-primary' : 'btn-ghost' }}">
+          Menunggu ACC ({{ $waitingCount }})
+        </a>
       </div>
 
       <form method="GET" action="{{ route('bookings.index') }}" class="flex gap-1.5">
@@ -224,11 +234,30 @@
                   @else
                     <span class="badge badge-sm badge-neutral">Selesai</span>
                   @endif
+                  <div class="mt-1">
+                    @if($b->payment_status === 'paid')
+                      <span class="badge badge-xs badge-success font-semibold">Lunas</span>
+                    @elseif($b->payment_status === 'waiting')
+                      <span class="badge badge-xs badge-warning font-semibold">Menunggu ACC</span>
+                    @else
+                      <span class="badge badge-xs badge-error font-semibold">Belum Bayar</span>
+                    @endif
+                  </div>
                 </td>
                 <td class="text-right">
                   <div class="inline-flex items-center gap-1">
                     <a href="{{ $b->publicInvoiceUrl() }}" target="_blank" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Invoice</a>
                     <a href="{{ $b->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-xs btn-success rounded-full whitespace-nowrap">WA</a>
+
+                    @if($b->payment_status !== 'paid')
+                      <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-warning rounded-full whitespace-nowrap">Bayar</a>
+                    @endif
+                    @if(auth()->user()->isOwner() && $b->payment_status === 'waiting')
+                      <form method="POST" action="{{ route('bookings.pay.approve', $b) }}" onsubmit="return confirm('Pastikan dana sudah masuk. ACC pembayaran?')">
+                        @csrf
+                        <button type="submit" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">ACC</button>
+                      </form>
+                    @endif
 
                     @if($b->status === 'booked')
                       <form method="POST" action="{{ route('bookings.status', $b) }}">
@@ -354,16 +383,17 @@
           </div>
         </div>
 
-        <div class="flex items-center justify-between gap-2 pt-0.5">
-          <label class="flex items-center gap-2 cursor-pointer text-xs">
-            <input name="auto_cash" value="1" type="checkbox" checked class="checkbox checkbox-xs checkbox-primary" />
-            <span>Catat ke Keuangan</span>
-          </label>
-          <select name="payment_method" class="select select-xs bg-base-100 border border-base-300 rounded-full">
-            <option value="QRIS">QRIS</option>
-            <option value="Tunai">Tunai</option>
-            <option value="Transfer">Transfer</option>
-          </select>
+        <div class="bg-base-100 border border-base-300 rounded-2xl p-3 text-xs space-y-1">
+          <div class="font-semibold">Pembayaran: QRIS Dinamis</div>
+          <div class="opacity-65">Setelah disimpan, QR dengan nominal otomatis akan tampil. Pembayaran lunas setelah di-ACC Owner.</div>
+          @unless($qrisReady)
+            <div class="text-warning font-medium">
+              QRIS statis belum diatur Owner.
+              @if(auth()->user()->isOwner())
+                <a href="{{ route('settings.index') }}" class="underline">Atur sekarang</a>
+              @endif
+            </div>
+          @endunless
         </div>
 
         <div class="pt-2 flex justify-end gap-2">

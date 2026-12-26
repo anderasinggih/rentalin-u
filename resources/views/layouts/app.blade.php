@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="rentalin-dark">
+<html lang="id" translate="no" class="notranslate" data-theme="rentalin-dark">
 <head>
   <meta charset="UTF-8" />
+  <meta name="google" content="notranslate" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="csrf-token" content="{{ csrf_token() }}" />
   <meta name="theme-color" content="#0a0a0c" />
@@ -65,11 +66,11 @@
           @endif
         </div>
 
-        <!-- In-Web Notification Dropdown (Compact on mobile & desktop) -->
+        <!-- In-Web Notification Dropdown (Compact on mobile & desktop, strictly single-line) -->
         <div class="dropdown dropdown-end shrink-0">
-          <div tabindex="0" role="button" id="notifTriggerBtn" class="btn btn-xs sm:btn-sm btn-secondary rounded-full whitespace-nowrap flex-nowrap shrink-0 px-3">
-            Notif (0)
-          </div>
+          <button type="button" tabindex="0" id="notifTriggerBtn" class="btn btn-xs sm:btn-sm btn-secondary rounded-full inline-flex items-center justify-center whitespace-nowrap flex-nowrap w-max min-w-max shrink-0 px-3 leading-none">
+            <span id="notifTriggerLabel" class="inline-block whitespace-nowrap leading-none">Notif (0)</span>
+          </button>
           <div tabindex="0" class="dropdown-content bg-base-200 z-40 mt-2 w-[calc(100vw-2rem)] max-w-sm rounded-2xl p-4 border border-base-300">
             <div class="flex items-center justify-between pb-3 border-b border-base-300">
               <span class="text-sm font-bold">Pengingat &amp; Alarm</span>
@@ -99,6 +100,9 @@
           Terang
         </button>
 
+        @if(auth()->user()->isOwner())
+          <a href="{{ route('settings.index') }}" class="btn btn-sm btn-ghost rounded-full whitespace-nowrap hidden md:inline-flex">Pengaturan</a>
+        @endif
         <form method="POST" action="{{ route('logout') }}" class="hidden md:block">
           @csrf
           <button type="submit" class="btn btn-sm btn-ghost rounded-full whitespace-nowrap opacity-70 hover:opacity-100">Keluar</button>
@@ -177,6 +181,11 @@
             </select>
           </form>
         </div>
+
+        <a href="{{ route('settings.index') }}" class="btn btn-sm btn-secondary rounded-xl w-full justify-between">
+          <span>Pengaturan QRIS</span>
+          <span class="opacity-60 text-xs">Buka</span>
+        </a>
 
         <button type="button" onclick="document.getElementById('mobileMenuModal').close(); document.getElementById('accountModal').showModal();" class="btn btn-sm btn-secondary rounded-xl w-full justify-between">
           <span>Kelola Cabang &amp; Akun</span>
@@ -347,7 +356,12 @@
 
       render() {
         const trig = document.getElementById('notifTriggerBtn');
-        trig.textContent = `Notif (${this.items.length})`;
+        const trigLabel = document.getElementById('notifTriggerLabel');
+        if (trigLabel) {
+          trigLabel.textContent = `Notif (${this.items.length})`;
+        } else if (trig) {
+          trig.textContent = `Notif (${this.items.length})`;
+        }
         trig.classList.toggle('btn-error', this.items.length > 0);
         trig.classList.toggle('btn-secondary', this.items.length === 0);
 

@@ -168,7 +168,7 @@ class DatabaseSeeder extends Seeder
             'status' => 'booked',
         ]);
 
-        Booking::create([
+        $b5 = Booking::create([
             'invoice_token' => 'inv-jog-1005',
             'branch_id' => $jog->id,
             'unit_id' => $u8->id,
@@ -188,7 +188,13 @@ class DatabaseSeeder extends Seeder
         MoneyNote::create(['branch_id' => $pwt->id, 'booking_id' => $b2->id, 'created_by' => $adminPwt->id, 'type' => 'income', 'amount' => 180000, 'payment_method' => 'QRIS', 'trans_date' => now()->subDay()->toDateString(), 'note' => 'Sewa iPhone 15 Pro - Nabila Putri']);
         MoneyNote::create(['branch_id' => $pwt->id, 'booking_id' => $b1->id, 'created_by' => $adminPwt->id, 'type' => 'income', 'amount' => 180000, 'payment_method' => 'QRIS', 'trans_date' => now()->toDateString(), 'note' => 'Sewa iPhone 13 Pink - Dimas Pratama (MAHASISWA20)']);
         MoneyNote::create(['branch_id' => $pwt->id, 'booking_id' => null, 'created_by' => $adminPwt->id, 'type' => 'expense', 'amount' => 35000, 'payment_method' => 'Tunai', 'trans_date' => now()->toDateString(), 'note' => 'Beli tempered glass cadangan']);
-        MoneyNote::create(['branch_id' => $jog->id, 'booking_id' => $b4->id, 'created_by' => $adminJog->id, 'type' => 'income', 'amount' => 184025, 'payment_method' => 'QRIS', 'trans_date' => now()->toDateString(), 'note' => 'Sewa iPhone 13 Midnight - Alya Kusuma']);
+        MoneyNote::create(['branch_id' => $jog->id, 'booking_id' => $b5->id, 'created_by' => $owner->id, 'type' => 'income', 'amount' => 268750, 'payment_method' => 'QRIS', 'trans_date' => now()->toDateString(), 'note' => 'Pembayaran QRIS iPhone 15 Pink #1 - Bagas Saputra']);
+
+        // Status pembayaran: b1, b2, b5 sudah di-ACC Owner, b4 menunggu ACC, b3 belum bayar.
+        foreach ([$b1, $b2, $b5] as $paidBooking) {
+            $paidBooking->update(['payment_status' => 'paid', 'paid_at' => now(), 'approved_by' => $owner->id]);
+        }
+        $b4->update(['payment_status' => 'waiting', 'payment_requested_at' => now()]);
         MoneyNote::create(['branch_id' => $jog->id, 'booking_id' => null, 'created_by' => $adminJog->id, 'type' => 'expense', 'amount' => 25000, 'payment_method' => 'Tunai', 'trans_date' => now()->toDateString(), 'note' => 'Ongkos kurir antar unit']);
 
         ActivityLog::create(['branch_id' => $pwt->id, 'user_id' => $adminPwt->id, 'action' => 'booking.created', 'description' => 'Membuat pesanan Dimas Pratama (iPhone 13 Pink #1) total Rp 180.000', 'created_at' => now()->subMinutes(45)]);

@@ -77,6 +77,11 @@ html, body {
     overflow-x: clip;
 }
 
+.btn {
+    white-space: nowrap;
+    flex-wrap: nowrap;
+}
+
 .ios-tabbar {
     padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
 }

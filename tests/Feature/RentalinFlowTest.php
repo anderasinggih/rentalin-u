@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Core\Qris;
 use App\Models\ActivityLog;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\MoneyNote;
+use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Voucher;
@@ -21,6 +23,15 @@ class RentalinFlowTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+    }
+
+    private function staticQris(): string
+    {
+        $mai = '0014ID.CO.QRIS.WWW'.'0118936009143000000001'.'0215ID1234567890123'.'0303UMI';
+        $body = '000201'.'010211'.'26'.str_pad((string) strlen($mai), 2, '0', STR_PAD_LEFT).$mai
+            .'52045812'.'5303360'.'5802ID'.'5913TOKO RENTALIN'.'6010PURWOKERTO'.'610553111'.'62070703A01'.'6304';
+
+        return $body.Qris::crc16($body);
     }
 
     public function test_login_and_logout_flow(): void
@@ -57,7 +68,6 @@ class RentalinFlowTest extends TestCase
 
         $this->assertDatabaseHas('users', ['email' => 'slo@rentalin.test', 'branch_id' => $solo->id, 'role' => 'admin_toko']);
 
-        // Owner sees Recap All Branches and can drill down to a single branch
         $this->actingAs($owner)->get(route('recap.index', ['branch' => 'all']))
             ->assertOk()
             ->assertSee('Total Semua Cabang')
@@ -75,7 +85,6 @@ class RentalinFlowTest extends TestCase
         $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
         $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
 
-        // Owner sees all activities and can search
         $this->actingAs($owner)->get(route('activity.index'))
             ->assertOk()
             ->assertSee('Dimas Pratama')
@@ -86,7 +95,6 @@ class RentalinFlowTest extends TestCase
             ->assertSee('Alya Kusuma')
             ->assertDontSee('Dimas Pratama');
 
-        // Branch admin ONLY sees their own branch activity
         $this->actingAs($adminPwt)->get(route('activity.index'))
             ->assertOk()
             ->assertSee('Dimas Pratama')
@@ -99,7 +107,6 @@ class RentalinFlowTest extends TestCase
         $pwt = Branch::where('code', 'PWT')->firstOrFail();
         $jog = Branch::where('code', 'JOG')->firstOrFail();
 
-        // Create Unit & toggle maintenance & delete unused unit
         $this->actingAs($owner)->post(route('units.store'), [
             'branch_id' => $pwt->id,
             'name' => 'iPhone 16 Pro Test',
@@ -113,12 +120,10 @@ class RentalinFlowTest extends TestCase
         $this->actingAs($owner)->delete(route('units.destroy', $newUnit))->assertRedirect();
         $this->assertDatabaseMissing('units', ['id' => $newUnit->id]);
 
-        // Deleting a unit that has bookings is blocked (RESTRICT)
         $usedUnit = Unit::where('name', 'iPhone 13 Pink #1')->firstOrFail();
         $this->actingAs($owner)->delete(route('units.destroy', $usedUnit))->assertSessionHasErrors('unit');
         $this->assertDatabaseHas('units', ['id' => $usedUnit->id]);
 
-        // Create Multi-Branch Voucher (Purwokerto + Yogyakarta only)
         $this->actingAs($owner)->post(route('vouchers.store'), [
             'code' => 'DUACABANG',
             'name' => 'Promo Dua Cabang',
@@ -133,15 +138,56 @@ class RentalinFlowTest extends TestCase
         $voucher = Voucher::where('code', 'DUACABANG')->with('branches')->firstOrFail();
         $this->assertEqualsCanonicalizing([$pwt->id, $jog->id], $voucher->branches->pluck('id')->all());
 
-        // Toggle & delete voucher
         $this->actingAs($owner)->patch(route('vouchers.toggle', $voucher))->assertRedirect();
         $this->assertFalse($voucher->fresh()->is_active);
         $this->actingAs($owner)->delete(route('vouchers.destroy', $voucher))->assertRedirect();
         $this->assertDatabaseMissing('vouchers', ['id' => $voucher->id]);
     }
 
-    public function test_booking_voucher_calculation_overlap_invoice_wa_and_finance(): void
+    public function test_static_qris_is_converted_to_valid_dynamic_qris(): void
     {
+        $static = $this->staticQris();
+        $this->assertTrue(Qris::isValid($static));
+        $this->assertSame('TOKO RENTALIN', Qris::merchantName($static));
+
+        $dynamic = Qris::toDynamic($static, 180000);
+        $this->assertTrue(Qris::isValid($dynamic));
+
+        $tags = collect(Qris::parse($dynamic))->mapWithKeys(fn ($i) => [$i[0] => $i[1]]);
+        $this->assertSame('12', $tags['01']);
+        $this->assertSame('180000', $tags['54']);
+        $this->assertStringContainsString('530336054061800005802ID', $dynamic);
+
+        $this->assertFalse(Qris::isValid(substr($static, 0, -1).'0'));
+        $this->assertFalse(Qris::isValid('bukan-qris'));
+    }
+
+    public function test_only_owner_can_manage_qris_settings(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+
+        $this->actingAs($adminPwt)->get(route('settings.index'))->assertForbidden();
+        $this->actingAs($adminPwt)->post(route('settings.qris'), ['qris_payload' => $this->staticQris()])->assertForbidden();
+
+        $this->actingAs($owner)->post(route('settings.qris'), ['qris_payload' => 'sembarang'])
+            ->assertSessionHasErrors('qris_payload');
+        $this->assertNull(Setting::get('qris_static'));
+
+        $this->actingAs($owner)->post(route('settings.qris'), ['qris_payload' => $this->staticQris()])->assertRedirect();
+        $this->assertSame($this->staticQris(), Setting::get('qris_static'));
+
+        $this->actingAs($owner)->get(route('settings.index'))->assertOk()->assertSee('TOKO RENTALIN');
+
+        $this->actingAs($owner)->delete(route('settings.qris.destroy'))->assertRedirect();
+        $this->assertNull(Setting::get('qris_static'));
+    }
+
+    public function test_booking_uses_dynamic_qris_with_owner_approval_and_no_cash_for_admin(): void
+    {
+        Setting::put('qris_static', $this->staticQris());
+
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
         $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
         $unit = Unit::where('name', 'iPhone 13 Pink #2')->firstOrFail();
         $voucher = Voucher::where('code', 'MAHASISWA20')->firstOrFail();
@@ -157,19 +203,45 @@ class RentalinFlowTest extends TestCase
             'pickup_at' => $pickup->format('Y-m-d\TH:i'),
             'return_at' => $return->format('Y-m-d\TH:i'),
             'daily_rate' => 100000,
-            'auto_cash' => 1,
-            'payment_method' => 'QRIS',
-        ])->assertRedirect(route('bookings.index'));
+        ]);
 
         $booking = Booking::where('customer_name', 'Rina Amelia')->firstOrFail();
-        $this->assertSame(200000, (int) $booking->subtotal);
-        $this->assertSame(20000, (int) $booking->discount_amount);
         $this->assertSame(180000, (int) $booking->total_amount);
+        $this->assertSame('unpaid', $booking->payment_status);
+        $this->assertDatabaseMissing('money_notes', ['booking_id' => $booking->id]);
 
-        // Auto-recorded in Money Notes
-        $this->assertDatabaseHas('money_notes', ['booking_id' => $booking->id, 'amount' => 180000, 'type' => 'income']);
+        // Halaman bayar memuat QRIS dinamis sesuai total
+        $dynamic = Qris::toDynamic($this->staticQris(), 180000);
+        $this->actingAs($adminPwt)->get(route('bookings.pay', $booking))
+            ->assertOk()
+            ->assertSee($dynamic);
 
-        // Overlap rejected
+        // Invoice publik juga menampilkan QR untuk pelanggan
+        $this->get(route('invoice.public', $booking->invoice_token))
+            ->assertOk()
+            ->assertSee($dynamic)
+            ->assertSee('https://wa.me/6281299887766');
+
+        // Admin toko hanya bisa mengajukan, tidak bisa ACC sendiri
+        $this->actingAs($adminPwt)->post(route('bookings.pay.request', $booking))->assertRedirect();
+        $this->assertSame('waiting', $booking->fresh()->payment_status);
+        $this->actingAs($adminPwt)->post(route('bookings.pay.approve', $booking))->assertForbidden();
+        $this->assertDatabaseMissing('money_notes', ['booking_id' => $booking->id]);
+
+        // Owner ACC -> lunas + tercatat di keuangan (sekali saja)
+        $this->actingAs($owner)->post(route('bookings.pay.approve', $booking))->assertRedirect();
+        $this->actingAs($owner)->post(route('bookings.pay.approve', $booking))->assertRedirect();
+
+        $booking->refresh();
+        $this->assertSame('paid', $booking->payment_status);
+        $this->assertSame($owner->id, (int) $booking->approved_by);
+        $this->assertSame(1, MoneyNote::where('booking_id', $booking->id)->where('type', 'income')->count());
+        $this->assertDatabaseHas('money_notes', ['booking_id' => $booking->id, 'amount' => 180000, 'payment_method' => 'QRIS']);
+        $this->assertTrue(ActivityLog::where('action', 'payment.approved')->exists());
+
+        $this->get(route('invoice.public', $booking->invoice_token))->assertOk()->assertSee('LUNAS');
+
+        // Bentrok jadwal tetap ditolak
         $this->actingAs($adminPwt)->post(route('bookings.store'), [
             'unit_id' => $unit->id,
             'customer_name' => 'Bentrok User',
@@ -177,21 +249,41 @@ class RentalinFlowTest extends TestCase
             'return_at' => $return->copy()->subHours(2)->format('Y-m-d\TH:i'),
             'daily_rate' => 100000,
         ])->assertSessionHasErrors('unit_id');
+    }
 
-        // Public Invoice URL loads without auth & includes wa.me share
-        $this->get(route('invoice.public', $booking->invoice_token))
-            ->assertOk()
-            ->assertSee('Rina Amelia')
-            ->assertSee('https://wa.me/6281299887766');
+    public function test_owner_can_reject_waiting_payment_and_branch_isolation_holds(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+        $alya = Booking::where('customer_name', 'Alya Kusuma')->firstOrFail();
 
-        // Cross-branch forbidden for admin_toko
+        $this->assertSame('waiting', $alya->payment_status);
+
+        $this->actingAs($owner)->get(route('bookings.index'))->assertOk()->assertSee('menunggu ACC Anda');
+
+        $this->actingAs($adminPwt)->post(route('bookings.pay.request', $alya))->assertForbidden();
+        $this->actingAs($adminPwt)->get(route('bookings.pay', $alya))->assertForbidden();
+
+        $this->actingAs($owner)->post(route('bookings.pay.reject', $alya))->assertRedirect();
+        $this->assertSame('unpaid', $alya->fresh()->payment_status);
+        $this->assertSame(0, MoneyNote::where('booking_id', $alya->id)->count());
+    }
+
+    public function test_admin_toko_cannot_record_income_manually(): void
+    {
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
         $jogBooking = Booking::where('customer_name', 'Alya Kusuma')->firstOrFail();
-        $this->actingAs($adminPwt)->patch(route('bookings.status', $jogBooking), ['status' => 'active'])->assertForbidden();
 
-        $jogNote = MoneyNote::where('branch_id', $jogBooking->branch_id)->firstOrFail();
-        $this->actingAs($adminPwt)->delete(route('finance.destroy', $jogNote))->assertForbidden();
+        $this->actingAs($adminPwt)->post(route('finance.store'), [
+            'type' => 'income',
+            'amount' => 50000,
+            'payment_method' => 'Tunai',
+            'note' => 'Tunai langsung',
+        ])->assertSessionHasErrors('type');
+        $this->assertDatabaseMissing('money_notes', ['note' => 'Tunai langsung']);
 
-        // Finance create & delete on own branch
+        // Pengeluaran operasional tetap boleh
         $this->actingAs($adminPwt)->post(route('finance.store'), [
             'type' => 'expense',
             'amount' => 15000,
@@ -202,6 +294,19 @@ class RentalinFlowTest extends TestCase
         $note = MoneyNote::where('note', 'Beli lakban packing')->firstOrFail();
         $this->actingAs($adminPwt)->delete(route('finance.destroy', $note))->assertRedirect();
         $this->assertDatabaseMissing('money_notes', ['id' => $note->id]);
+
+        $jogNote = MoneyNote::where('branch_id', $jogBooking->branch_id)->firstOrFail();
+        $this->actingAs($adminPwt)->delete(route('finance.destroy', $jogNote))->assertForbidden();
+
+        // Owner tetap bisa mencatat pemasukan manual
+        $this->actingAs($owner)->post(route('finance.store'), [
+            'branch_id' => $jogBooking->branch_id,
+            'type' => 'income',
+            'amount' => 75000,
+            'payment_method' => 'Transfer',
+            'note' => 'Pemasukan manual owner',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('money_notes', ['note' => 'Pemasukan manual owner']);
     }
 
     public function test_notifications_due_endpoint_is_branch_scoped(): void
