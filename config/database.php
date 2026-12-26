@@ -86,7 +86,7 @@ return [
 
         'pgsql' => [
             'driver' => 'pgsql',
-            'url' => env('DB_URL', env('RENTALIN_DATABASE_URL', env('DATABASE_URL', env('RENTALIN_POSTGRES_URL', env('POSTGRES_URL'))))),
+            'url' => env('DB_URL'),
             'host' => env('DB_HOST', env('RENTALIN_PGHOST', env('PGHOST', '127.0.0.1'))),
             'port' => env('DB_PORT', env('PGPORT', '5432')),
             'database' => env('DB_DATABASE', env('RENTALIN_PGDATABASE', env('PGDATABASE', 'laravel'))),
