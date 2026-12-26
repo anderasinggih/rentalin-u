@@ -19,8 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->report(function (Throwable $e): void {
-            error_log('[RENTALIN] '.$e::class.': '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine());
+        $exceptions->report(function (Throwable $e): bool {
+            error_log('[RENTALIN] '.$e::class.': '.$e->getMessage().' @ '.$e->getFile().':'.$e->getLine());
+
+            return false;
         });
 
         $exceptions->shouldRenderJsonWhen(
