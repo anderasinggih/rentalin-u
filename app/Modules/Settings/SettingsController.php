@@ -7,7 +7,6 @@ use App\Core\BranchContext;
 use App\Core\Qris;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
-use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Voucher;
@@ -48,27 +47,34 @@ class SettingsController extends Controller
             });
         }
 
-        $static = $user->isOwner() ? (string) Setting::get('qris_static', '') : '';
-        $qrisReady = $user->isOwner() && Qris::isValid($static);
+        $allBranches = Branch::query()->withCount(['units', 'bookings', 'users'])->orderBy('name')->get();
+        $qrisBranches = $user->isOwner()
+            ? $allBranches->map(function (Branch $b) {
+                $ok = Qris::isValid((string) $b->qris_static);
+
+                return ['branch' => $b, 'ready' => $ok, 'merchant' => $ok ? Qris::merchantName((string) $b->qris_static) : null];
+            })
+            : collect();
 
         return view('settings.index', [
             'tab' => $tab,
             'units' => $units,
             'vouchers' => $vouchersQuery->get(),
-            'branches' => Branch::query()->orderBy('name')->get(),
+            'branches' => $allBranches,
             'users' => $user->isOwner() ? User::query()->with('branch')->orderBy('role')->orderBy('name')->get() : collect(),
             'activeBranchId' => $activeBranchId,
-            'qrisReady' => $qrisReady,
-            'merchant' => $qrisReady ? Qris::merchantName($static) : null,
+            'qrisBranches' => $qrisBranches,
         ]);
     }
 
     public function saveQris(Request $request): RedirectResponse
     {
         $data = $request->validate([
+            'branch_id' => ['required', 'exists:branches,id'],
             'qris_payload' => ['required', 'string', 'max:2000'],
         ]);
 
+        $branch = Branch::query()->findOrFail($data['branch_id']);
         $payload = trim($data['qris_payload']);
 
         if (! Qris::isValid($payload)) {
@@ -78,23 +84,23 @@ class SettingsController extends Controller
                 ->withInput();
         }
 
-        Setting::put('qris_static', $payload);
+        $branch->update(['qris_static' => $payload]);
 
-        ActivityRecorder::record('settings.qris', 'Memperbarui QRIS statis ('.(Qris::merchantName($payload) ?? '-').')', null);
+        ActivityRecorder::record('settings.qris', "Memperbarui QRIS cabang {$branch->name} (".(Qris::merchantName($payload) ?? '-').')', $branch->id);
 
         return redirect()
             ->route('settings.index', ['tab' => 'qris'])
-            ->with('status', 'QRIS statis disimpan. Pembayaran pesanan kini memakai QRIS dinamis.');
+            ->with('status', "QRIS cabang {$branch->name} disimpan. Pembayaran cabang ini kini memakai QRIS dinamis miliknya.");
     }
 
-    public function deleteQris(): RedirectResponse
+    public function deleteQris(Branch $branch): RedirectResponse
     {
-        Setting::forget('qris_static');
+        $branch->update(['qris_static' => null]);
 
-        ActivityRecorder::record('settings.qris', 'Menghapus QRIS statis', null);
+        ActivityRecorder::record('settings.qris', "Menghapus QRIS cabang {$branch->name}", $branch->id);
 
         return redirect()
             ->route('settings.index', ['tab' => 'qris'])
-            ->with('status', 'QRIS statis dihapus.');
+            ->with('status', "QRIS cabang {$branch->name} dihapus.");
     }
 }

@@ -273,8 +273,22 @@
           <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
             @forelse($branches as $br)
               <div class="px-4 py-3 flex items-center justify-between gap-3">
-                <div class="font-medium text-sm">{{ $br->name }}</div>
-                <span class="badge badge-xs badge-neutral font-semibold">{{ $br->code }}</span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-sm truncate">{{ $br->name }}</span>
+                    <span class="badge badge-xs badge-neutral font-semibold">{{ $br->code }}</span>
+                  </div>
+                  <div class="text-xs opacity-55 mt-0.5">
+                    {{ $br->units_count ?? 0 }} unit • {{ $br->bookings_count ?? 0 }} pesanan • {{ $br->users_count ?? 0 }} akun
+                  </div>
+                </div>
+
+                @if($branches->count() > 1)
+                  <form method="POST" action="{{ route('branches.destroy', $br) }}" onsubmit="return confirm('Hapus cabang {{ $br->name }} beserta unit, pesanan, catatan keuangan, dan akun admin cabangnya?')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
+                  </form>
+                @endif
               </div>
             @empty
               <div class="px-4 py-6 text-center text-xs opacity-50">Belum ada cabang.</div>
@@ -335,6 +349,7 @@
                     <th>Email</th>
                     <th>Role</th>
                     <th>Cabang</th>
+                    <th class="text-right"></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-base-300">
@@ -348,6 +363,14 @@
                         </span>
                       </td>
                       <td class="text-xs opacity-75 whitespace-nowrap">{{ $u->isOwner() ? 'Semua Cabang' : ($u->branch?->name ?? '-') }}</td>
+                      <td class="text-right whitespace-nowrap">
+                        @if($u->id !== auth()->id())
+                          <form method="POST" action="{{ route('users.destroy', $u) }}" onsubmit="return confirm('Hapus akun {{ $u->name }} ({{ $u->email }})?')">
+                            @csrf @method('DELETE')
+                            <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
+                          </form>
+                        @endif
+                      </td>
                     </tr>
                   @endforeach
                 </tbody>
@@ -358,48 +381,62 @@
       </div>
     @endif
 
-    {{-- TAB 4: QRIS PEMBAYARAN (OWNER ONLY) --}}
+    {{-- TAB 4: QRIS PER CABANG (OWNER ONLY) --}}
     @if($tab === 'qris' && $isOwner)
-      <div class="max-w-xl space-y-4">
-        <div class="bg-base-200 border border-base-300 rounded-2xl p-4 space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <div class="text-sm font-bold">QRIS Statis Toko</div>
-              @if($qrisReady)
-                <div class="text-xs text-success font-medium">Aktif • {{ $merchant ?? '-' }}</div>
-              @else
-                <div class="text-xs text-warning">Belum diatur — pesanan belum bisa menampilkan QR pembayaran.</div>
+      <div class="max-w-2xl space-y-4">
+        <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
+          @foreach($qrisBranches as $row)
+            <div class="px-4 py-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-medium">{{ $row['branch']->name }}</div>
+                @if($row['ready'])
+                  <div class="text-xs text-success">Aktif • {{ $row['merchant'] ?? '-' }}</div>
+                @else
+                  <div class="text-xs text-warning">Belum diatur</div>
+                @endif
+              </div>
+              @if($row['ready'])
+                <form method="POST" action="{{ route('settings.qris.destroy', $row['branch']) }}" onsubmit="return confirm('Hapus QRIS cabang {{ $row['branch']->name }}?')">
+                  @csrf @method('DELETE')
+                  <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-60 hover:opacity-100 hover:text-error">Hapus</button>
+                </form>
               @endif
             </div>
+          @endforeach
+        </div>
 
-            @if($qrisReady)
-              <form method="POST" action="{{ route('settings.qris.destroy') }}" onsubmit="return confirm('Hapus QRIS statis?')">
-                @csrf @method('DELETE')
-                <button type="submit" class="btn btn-xs btn-ghost rounded-full">Hapus</button>
-              </form>
-            @endif
+        <div class="bg-base-200 border border-base-300 rounded-2xl p-4 space-y-4">
+          <div class="text-sm font-bold">Upload / Ganti QRIS Statis</div>
+
+          <div class="space-y-1.5">
+            <label for="qrisBranch" class="text-xs opacity-65 pl-1">Untuk cabang</label>
+            <select id="qrisBranch" form="qrisForm" name="branch_id" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full">
+              @foreach($branches as $br)
+                <option value="{{ $br->id }}" {{ (string) old('branch_id', $activeBranchId) === (string) $br->id ? 'selected' : '' }}>{{ $br->name }}</option>
+              @endforeach
+            </select>
           </div>
 
           <div class="space-y-1.5">
-            <label for="qrisFile" class="text-xs opacity-65 pl-1">Upload gambar QRIS statis (foto atau screenshot)</label>
+            <label for="qrisFile" class="text-xs opacity-65 pl-1">Gambar QRIS statis (foto atau screenshot)</label>
             <input id="qrisFile" type="file" accept="image/*" class="file-input file-input-sm bg-base-100 border border-base-300 rounded-xl w-full" />
             <p id="qrisDecodeMsg" class="text-xs opacity-65 pl-1"></p>
             <canvas id="qrisCanvas" class="hidden"></canvas>
           </div>
 
-          <form method="POST" action="{{ route('settings.qris') }}" class="space-y-2">
+          <form id="qrisForm" method="POST" action="{{ route('settings.qris') }}" class="space-y-2">
             @csrf
             <label for="qrisPayload" class="text-xs opacity-65 pl-1">Kode QRIS (terisi otomatis setelah upload, atau tempel manual)</label>
             <textarea id="qrisPayload" name="qris_payload" rows="4" required placeholder="000201010211..." class="textarea bg-base-100 border border-base-300 rounded-2xl w-full text-xs">{{ old('qris_payload') }}</textarea>
             <div class="flex justify-end">
-              <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan QRIS</button>
+              <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan QRIS Cabang</button>
             </div>
           </form>
         </div>
 
         <div class="text-xs opacity-60 space-y-1 leading-relaxed">
-          <div>Alur pembayaran: pesanan dibuat, QRIS dinamis muncul otomatis sesuai nominal tagihan, pelanggan membayar, Admin Toko mengajukan ACC, lalu Owner mengonfirmasi.</div>
-          <div>Pastikan dana sudah masuk di mutasi atau aplikasi merchant QRIS sebelum menekan tombol ACC.</div>
+          <div>Setiap cabang punya QRIS sendiri, jadi pembayaran tiap cabang masuk ke rekening/merchant masing-masing.</div>
+          <div>Pastikan dana sudah masuk di mutasi atau aplikasi merchant QRIS cabang tersebut sebelum menekan ACC.</div>
         </div>
       </div>
     @endif

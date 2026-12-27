@@ -85,6 +85,28 @@ class RentalinFlowTest extends TestCase
         $this->actingAs($owner)->get(route('recap.index', ['branch' => $pwt->id]))
             ->assertOk()
             ->assertSee('Tampilkan Semua Cabang');
+
+        // Admin Toko dilarang menghapus cabang maupun akun
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+        $this->actingAs($adminPwt)->delete(route('branches.destroy', $solo))->assertForbidden();
+        $this->actingAs($adminPwt)->delete(route('users.destroy', $adminPwt))->assertForbidden();
+
+        // Owner tidak bisa menghapus akunnya sendiri
+        $this->actingAs($owner)->delete(route('users.destroy', $owner))->assertSessionHasErrors('user');
+
+        // Owner bisa menghapus akun Admin Toko yang punya riwayat pesanan (riwayat dialihkan, tidak hilang)
+        $this->actingAs($owner)->delete(route('users.destroy', $adminPwt))->assertRedirect();
+        $this->assertDatabaseMissing('users', ['email' => 'pwt@rentalin.test']);
+        $this->assertDatabaseHas('bookings', ['customer_name' => 'Dimas Pratama', 'created_by' => $owner->id]);
+
+        // Owner bisa menghapus cabang beserta data terasosiasi tanpa error FK
+        $jog = Branch::where('code', 'JOG')->firstOrFail();
+        $this->actingAs($owner)->delete(route('branches.destroy', $jog))->assertRedirect();
+        $this->assertDatabaseMissing('branches', ['code' => 'JOG']);
+        $this->assertDatabaseMissing('users', ['email' => 'jog@rentalin.test']);
+
+        $this->actingAs($owner)->delete(route('branches.destroy', $solo))->assertRedirect();
+        $this->assertDatabaseMissing('branches', ['code' => 'SLO']);
     }
 
     public function test_owner_and_branch_admin_activity_log_isolation_and_search(): void
@@ -182,25 +204,29 @@ class RentalinFlowTest extends TestCase
             ->assertDontSee('QRIS Pembayaran');
         $this->actingAs($adminPwt)->get(route('settings.index', ['tab' => 'qris']))->assertForbidden();
         $this->actingAs($adminPwt)->get(route('settings.index', ['tab' => 'cabang']))->assertForbidden();
-        $this->actingAs($adminPwt)->post(route('settings.qris'), ['qris_payload' => $this->staticQris()])->assertForbidden();
+        $pwt = Branch::where('code', 'PWT')->firstOrFail();
+        $jog = Branch::where('code', 'JOG')->firstOrFail();
+        $this->actingAs($adminPwt)->post(route('settings.qris'), ['branch_id' => $pwt->id, 'qris_payload' => $this->staticQris()])->assertForbidden();
 
-        $this->actingAs($owner)->post(route('settings.qris'), ['qris_payload' => 'sembarang'])
+        $this->actingAs($owner)->post(route('settings.qris'), ['branch_id' => $pwt->id, 'qris_payload' => 'sembarang'])
             ->assertSessionHasErrors('qris_payload');
-        $this->assertNull(Setting::get('qris_static'));
+        $this->assertNull($pwt->fresh()->qris_static);
 
-        $this->actingAs($owner)->post(route('settings.qris'), ['qris_payload' => $this->staticQris()])->assertRedirect();
-        $this->assertSame($this->staticQris(), Setting::get('qris_static'));
+        // QRIS tiap cabang bisa berbeda
+        $this->actingAs($owner)->post(route('settings.qris'), ['branch_id' => $pwt->id, 'qris_payload' => $this->staticQris()])->assertRedirect();
+        $this->assertSame($this->staticQris(), $pwt->fresh()->qris_static);
+        $this->assertNull($jog->fresh()->qris_static);
 
         $this->actingAs($owner)->get(route('settings.index', ['tab' => 'qris']))->assertOk()->assertSee('TOKO RENTALIN');
         $this->actingAs($owner)->get(route('settings.index', ['tab' => 'cabang']))->assertOk()->assertSee('Purwokerto');
 
-        $this->actingAs($owner)->delete(route('settings.qris.destroy'))->assertRedirect();
-        $this->assertNull(Setting::get('qris_static'));
+        $this->actingAs($owner)->delete(route('settings.qris.destroy', $pwt))->assertRedirect();
+        $this->assertNull($pwt->fresh()->qris_static);
     }
 
     public function test_booking_uses_dynamic_qris_with_owner_approval_and_no_cash_for_admin(): void
     {
-        Setting::put('qris_static', $this->staticQris());
+        Branch::where('code', 'PWT')->update(['qris_static' => $this->staticQris()]);
 
         $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
         $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();

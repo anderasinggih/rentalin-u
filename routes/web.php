@@ -61,7 +61,9 @@ Route::middleware('auth')->group(function () {
     Route::middleware('owner')->group(function () {
         Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('owner.switch-branch');
         Route::post('/branches', [AuthController::class, 'storeBranch'])->name('branches.store');
+        Route::delete('/branches/{branch}', [AuthController::class, 'destroyBranch'])->name('branches.destroy');
         Route::post('/users', [AuthController::class, 'storeUser'])->name('users.store');
+        Route::delete('/users/{user}', [AuthController::class, 'destroyUser'])->name('users.destroy');
 
         // ACC / tolak pembayaran QRIS (hanya Owner)
         Route::post('/pesanan/{booking}/bayar/acc', [BookingController::class, 'approvePayment'])->name('bookings.pay.approve');
@@ -69,6 +71,6 @@ Route::middleware('auth')->group(function () {
 
         // Simpan / hapus QRIS statis (hanya Owner)
         Route::post('/pengaturan/qris', [SettingsController::class, 'saveQris'])->name('settings.qris');
-        Route::delete('/pengaturan/qris', [SettingsController::class, 'deleteQris'])->name('settings.qris.destroy');
+        Route::delete('/pengaturan/qris/{branch}', [SettingsController::class, 'deleteQris'])->name('settings.qris.destroy');
     });
 });

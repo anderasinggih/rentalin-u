@@ -386,14 +386,12 @@
         <div class="bg-base-100 border border-base-300 rounded-2xl p-3 text-xs space-y-1">
           <div class="font-semibold">Pembayaran: QRIS Dinamis</div>
           <div class="opacity-65">Setelah disimpan, QR dengan nominal otomatis akan tampil. Pembayaran lunas setelah di-ACC Owner.</div>
-          @unless($qrisReady)
-            <div class="text-warning font-medium">
-              QRIS statis belum diatur Owner.
-              @if(auth()->user()->isOwner())
-                <a href="{{ route('settings.index', ['tab' => 'qris']) }}" class="underline">Atur sekarang</a>
-              @endif
-            </div>
-          @endunless
+          <div id="qrisWarn" class="text-warning font-medium hidden">
+            QRIS cabang ini belum diatur Owner.
+            @if(auth()->user()->isOwner())
+              <a href="{{ route('settings.index', ['tab' => 'qris']) }}" class="underline">Atur sekarang</a>
+            @endif
+          </div>
         </div>
 
         <div class="pt-2 flex justify-end gap-2">
@@ -410,6 +408,7 @@
 <script>
   const READY_UNITS = @json($readyUnitsJson);
   const ACTIVE_VOUCHERS = @json($vouchersJson);
+  const QRIS_BRANCH_IDS = @json($qrisBranchIds);
 
   function fmtRp(n) {
     return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
@@ -447,6 +446,7 @@
     document.getElementById('bfVoucher').innerHTML = `<option value="">Tanpa Voucher</option>` +
       eligible.map(v => `<option value="${v.id}">${v.code} — ${v.name} (${v.label})</option>`).join('');
 
+    document.getElementById('qrisWarn').classList.toggle('hidden', QRIS_BRANCH_IDS.includes(branchId));
     onUnitChange();
   }
 

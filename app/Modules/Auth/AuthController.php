@@ -4,11 +4,14 @@ namespace App\Modules\Auth;
 
 use App\Core\ActivityRecorder;
 use App\Http\Controllers\Controller;
+use App\Models\Booking;
 use App\Models\Branch;
+use App\Models\MoneyNote;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -74,6 +77,46 @@ class AuthController extends Controller
         return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Cabang {$branch->name} ditambahkan.");
     }
 
+    public function destroyBranch(Branch $branch): RedirectResponse
+    {
+        if (Branch::query()->count() <= 1) {
+            return redirect()->route('settings.index', ['tab' => 'cabang'])
+                ->withErrors(['branch' => 'Minimal harus tersisa 1 cabang aktif.']);
+        }
+
+        $name = $branch->name;
+        $code = $branch->code;
+        $ownerId = (int) Auth::id();
+
+        if ((int) session('owner_branch_id') === (int) $branch->id) {
+            session()->forget('owner_branch_id');
+        }
+
+        DB::transaction(function () use ($branch, $ownerId) {
+            $branchUserIds = $branch->users()
+                ->where('id', '!=', $ownerId)
+                ->where('role', '!=', 'owner')
+                ->pluck('id');
+
+            $branch->moneyNotes()->delete();
+            $branch->bookings()->delete();
+            $branch->units()->delete();
+
+            if ($branchUserIds->isNotEmpty()) {
+                MoneyNote::query()->whereIn('created_by', $branchUserIds)->update(['created_by' => $ownerId]);
+                Booking::query()->whereIn('created_by', $branchUserIds)->update(['created_by' => $ownerId]);
+                User::query()->whereIn('id', $branchUserIds)->delete();
+            }
+
+            User::query()->where('branch_id', $branch->id)->update(['branch_id' => null]);
+            $branch->delete();
+        });
+
+        ActivityRecorder::record('branch.deleted', "Menghapus cabang {$name} ({$code})", null);
+
+        return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Cabang {$name} berhasil dihapus.");
+    }
+
     public function storeUser(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -101,5 +144,27 @@ class AuthController extends Controller
         ActivityRecorder::record('user.created', "Membuat akun {$user->name} ({$user->role} - {$branchName})", $branchId);
 
         return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} berhasil dibuat.");
+    }
+
+    public function destroyUser(User $user): RedirectResponse
+    {
+        if ((int) $user->id === (int) Auth::id()) {
+            return redirect()->route('settings.index', ['tab' => 'cabang'])
+                ->withErrors(['user' => 'Tidak bisa menghapus akun Anda sendiri yang sedang digunakan.']);
+        }
+
+        $name = $user->name;
+        $email = $user->email;
+        $ownerId = (int) Auth::id();
+
+        DB::transaction(function () use ($user, $ownerId) {
+            MoneyNote::query()->where('created_by', $user->id)->update(['created_by' => $ownerId]);
+            Booking::query()->where('created_by', $user->id)->update(['created_by' => $ownerId]);
+            $user->delete();
+        });
+
+        ActivityRecorder::record('user.deleted', "Menghapus akun {$name} ({$email})", null);
+
+        return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$name} dihapus.");
     }
 }

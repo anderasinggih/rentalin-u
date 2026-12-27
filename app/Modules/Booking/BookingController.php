@@ -9,7 +9,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\MoneyNote;
-use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\Voucher;
 use Carbon\Carbon;
@@ -104,7 +103,8 @@ class BookingController extends Controller
             'statusFilter' => $statusFilter,
             'payFilter' => $payFilter,
             'waitingCount' => $waitingCount,
-            'qrisReady' => Qris::isValid((string) Setting::get('qris_static', '')),
+            'qrisBranchIds' => Branch::query()->whereNotNull('qris_static')->get()
+                ->filter(fn (Branch $b) => Qris::isValid((string) $b->qris_static))->pluck('id')->values(),
             'search' => $search,
             'readyUnitsJson' => $allReadyUnits->map(fn (Unit $u) => [
                 'id' => $u->id,
@@ -218,7 +218,7 @@ class BookingController extends Controller
         $this->authorizeBranch($booking);
         $booking->load(['branch', 'unit', 'voucher', 'approver']);
 
-        $static = (string) Setting::get('qris_static', '');
+        $static = (string) ($booking->branch?->qris_static ?? '');
         $qrisReady = Qris::isValid($static);
         $payload = null;
 
@@ -368,7 +368,7 @@ class BookingController extends Controller
             ->where('invoice_token', $token)
             ->firstOrFail();
 
-        $static = (string) Setting::get('qris_static', '');
+        $static = (string) ($booking->branch?->qris_static ?? '');
         $qrisPayload = null;
 
         if ($booking->payment_status === 'unpaid'
