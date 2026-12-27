@@ -31,12 +31,13 @@
       </div>
 
       <div class="flex items-center gap-3">
-        <div class="hidden sm:flex items-center gap-2 text-xs">
-          <span class="badge badge-xs badge-warning font-semibold">Booking</span>
+        <div class="hidden sm:flex items-center gap-1.5 text-xs">
+          <span class="badge badge-xs badge-warning font-semibold">Belum Lunas</span>
+          <span class="badge badge-xs badge-success font-semibold">Siap Ambil</span>
           <span class="badge badge-xs badge-primary font-semibold">Disewa</span>
           <span class="badge badge-xs badge-neutral">Selesai</span>
         </div>
-        <button onclick="openBookingModal()" class="btn btn-sm btn-primary rounded-full px-4 whitespace-nowrap">
+        <button onclick="openBookingModal()" class="btn btn-sm btn-primary rounded-full px-4">
           Tambah Pesanan
         </button>
       </div>
@@ -132,13 +133,16 @@
                       $b = $item['booking'];
                       $barClass = $b->status === 'active'
                           ? 'bg-primary text-primary-content'
-                          : ($b->status === 'returned' ? 'bg-base-100 text-base-content border border-base-300 opacity-75' : 'bg-warning text-warning-content');
+                          : ($b->status === 'returned'
+                              ? 'bg-base-100 text-base-content border border-base-300 opacity-75'
+                              : ($b->payment_status === 'paid' ? 'bg-success text-success-content' : 'bg-warning text-warning-content'));
                       $roundClass = ($item['clipLeft'] ? 'rounded-l-none' : 'rounded-l-lg') . ' ' . ($item['clipRight'] ? 'rounded-r-none' : 'rounded-r-lg');
                       $topPx = 6 + ($item['lane'] * 36);
+                      $barHref = $b->payment_status !== 'paid' ? route('bookings.pay', $b) : $b->publicInvoiceUrl();
                     @endphp
                     <a
-                      href="{{ $b->publicInvoiceUrl() }}"
-                      target="_blank"
+                      href="{{ $barHref }}"
+                      @if($b->payment_status === 'paid') target="_blank" @endif
                       style="left: {{ number_format($item['left'], 3, '.', '') }}%; width: {{ number_format($item['width'], 3, '.', '') }}%; top: {{ $topPx }}px; height: 30px;"
                       class="absolute z-10 px-2.5 flex items-center justify-between gap-2 overflow-hidden text-xs {{ $barClass }} {{ $roundClass }}"
                       title="{{ $b->customer_name }} ({{ $b->pickup_at->format('d M H:i') }} – {{ $b->return_at->format('d M H:i') }})"
@@ -221,56 +225,57 @@
                   @endif
                 </td>
                 <td class="whitespace-nowrap">
-                  <div class="inline-flex items-center gap-1.5">
-                    @if($b->status === 'booked')
-                      <span class="badge badge-xs badge-warning font-semibold">Booking</span>
-                    @elseif($b->status === 'active')
-                      <span class="badge badge-xs badge-primary font-semibold">Disewa</span>
-                    @else
-                      <span class="badge badge-xs badge-neutral">Selesai</span>
-                    @endif
-
-                    @if($b->payment_status === 'paid')
-                      <span class="badge badge-xs badge-success font-semibold">Lunas</span>
-                    @elseif($b->payment_status === 'waiting')
-                      <span class="badge badge-xs badge-warning font-semibold">Menunggu ACC</span>
-                    @else
-                      <span class="badge badge-xs badge-error font-semibold">Belum Bayar</span>
-                    @endif
-                  </div>
+                  @if($b->status === 'returned')
+                    <span class="badge badge-xs badge-neutral">Selesai</span>
+                  @elseif($b->status === 'active')
+                    <span class="badge badge-xs badge-primary font-semibold">Sedang Disewa</span>
+                  @elseif($b->payment_status === 'paid')
+                    <span class="badge badge-xs badge-success font-semibold">Lunas • Siap Ambil</span>
+                  @elseif($b->payment_status === 'waiting')
+                    <span class="badge badge-xs badge-warning font-semibold">Menunggu ACC</span>
+                  @else
+                    <span class="badge badge-xs badge-error font-semibold">Belum Bayar</span>
+                  @endif
                 </td>
                 <td class="text-right whitespace-nowrap">
                   <div class="inline-flex items-center gap-1">
-                    <a href="{{ $b->publicInvoiceUrl() }}" target="_blank" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Invoice</a>
-                    <a href="{{ $b->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-xs btn-success rounded-full whitespace-nowrap">WA</a>
-
-                    @if($b->payment_status !== 'paid')
-                      <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-warning rounded-full whitespace-nowrap">Bayar</a>
-                    @endif
-                    @if(auth()->user()->isOwner() && $b->payment_status === 'waiting')
-                      <form method="POST" action="{{ route('bookings.pay.approve', $b) }}" onsubmit="return confirm('Pastikan dana sudah masuk. ACC pembayaran?')">
-                        @csrf
-                        <button type="submit" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">ACC</button>
-                      </form>
-                    @endif
-
-                    @if($b->status === 'booked')
+                    {{-- SATU TOMBOL AKSI UTAMA SESUAI TAHAP URUTAN: Bayar QRIS -> ACC Bayar -> Diambil -> Kembali --}}
+                    @if($b->status === 'booked' && $b->payment_status === 'unpaid')
+                      <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-warning rounded-full">Bayar QRIS</a>
+                    @elseif($b->status === 'booked' && $b->payment_status === 'waiting')
+                      @if(auth()->user()->isOwner())
+                        <form method="POST" action="{{ route('bookings.pay.approve', $b) }}" onsubmit="return confirm('Pastikan dana Rp {{ number_format($b->total_amount, 0, ',', '.') }} sudah masuk. ACC pembayaran?')">
+                          @csrf
+                          <button type="submit" class="btn btn-xs btn-primary rounded-full">ACC Bayar</button>
+                        </form>
+                        <form method="POST" action="{{ route('bookings.pay.reject', $b) }}" onsubmit="return confirm('Tolak pengajuan pembayaran ini?')">
+                          @csrf
+                          <button type="submit" class="btn btn-xs btn-ghost text-error rounded-full">Tolak</button>
+                        </form>
+                      @else
+                        <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-secondary rounded-full">Detail QRIS</a>
+                      @endif
+                    @elseif($b->status === 'booked' && $b->payment_status === 'paid')
                       <form method="POST" action="{{ route('bookings.status', $b) }}">
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="active" />
-                        <button type="submit" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">Diambil</button>
+                        <button type="submit" class="btn btn-xs btn-primary rounded-full">Diambil</button>
                       </form>
                     @elseif($b->status === 'active')
                       <form method="POST" action="{{ route('bookings.status', $b) }}">
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="returned" />
-                        <button type="submit" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">Kembali</button>
+                        <button type="submit" class="btn btn-xs btn-primary rounded-full">Kembali</button>
                       </form>
                     @endif
 
+                    {{-- TAUTAN SEKUNDER (TENANG & TIDAK BERSAING DENGAN TOMBOL UTAMA) --}}
+                    <a href="{{ $b->publicInvoiceUrl() }}" target="_blank" class="btn btn-xs btn-ghost rounded-full opacity-75 hover:opacity-100">Invoice</a>
+                    <a href="{{ $b->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-xs btn-ghost text-success rounded-full opacity-85 hover:opacity-100">WA</a>
+
                     <form method="POST" action="{{ route('bookings.destroy', $b) }}" onsubmit="return confirm('Hapus pesanan ini?')">
                       @csrf @method('DELETE')
-                      <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-60 hover:opacity-100">Hapus</button>
+                      <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-45 hover:opacity-100 hover:text-error">Hapus</button>
                     </form>
                   </div>
                 </td>

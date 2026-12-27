@@ -291,7 +291,8 @@ class BookingController extends Controller
             $booking->branch_id
         );
 
-        return back()->with('status', "Pembayaran {$booking->customer_name} di-ACC dan dicatat ke keuangan.");
+        return redirect()->route('bookings.index')
+            ->with('status', "Pembayaran {$booking->customer_name} di-ACC dan dicatat ke keuangan. Unit kini siap diambil.");
     }
 
     public function rejectPayment(Booking $booking): RedirectResponse
@@ -321,6 +322,18 @@ class BookingController extends Controller
         $data = $request->validate([
             'status' => ['required', 'in:booked,active,returned,cancelled'],
         ]);
+
+        if (in_array($data['status'], ['active', 'returned'], true) && $booking->payment_status !== 'paid') {
+            return back()->withErrors([
+                'status' => 'Pembayaran belum di-ACC Owner. Selesaikan pembayaran terlebih dahulu sebelum unit diambil.',
+            ]);
+        }
+
+        if ($data['status'] === 'returned' && $booking->status !== 'active') {
+            return back()->withErrors([
+                'status' => 'Unit belum berstatus sedang disewa.',
+            ]);
+        }
 
         $booking->update(['status' => $data['status']]);
         $labels = ['booked' => 'Booking', 'active' => 'Sedang Disewa', 'returned' => 'Selesai Dikembalikan', 'cancelled' => 'Dibatalkan'];

@@ -59,13 +59,13 @@
     @endif
 
     <div class="flex flex-wrap items-center justify-end gap-2">
-      <a href="{{ $booking->publicInvoiceUrl() }}" target="_blank" class="btn btn-sm btn-secondary rounded-full whitespace-nowrap">Invoice</a>
-      <a href="{{ $booking->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-sm btn-success rounded-full whitespace-nowrap">Kirim WA</a>
+      <a href="{{ $booking->publicInvoiceUrl() }}" target="_blank" class="btn btn-sm btn-ghost rounded-full">Invoice</a>
+      <a href="{{ $booking->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-sm btn-ghost text-success rounded-full">Kirim WA</a>
 
       @if($booking->payment_status === 'unpaid' && ! $isOwner)
         <form method="POST" action="{{ route('bookings.pay.request', $booking) }}">
           @csrf
-          <button type="submit" class="btn btn-sm btn-primary rounded-full whitespace-nowrap">Pelanggan sudah bayar, ajukan ACC</button>
+          <button type="submit" class="btn btn-sm btn-primary rounded-full">Pelanggan sudah bayar, ajukan ACC</button>
         </form>
       @endif
 
@@ -73,12 +73,18 @@
         @if($booking->payment_status === 'waiting')
           <form method="POST" action="{{ route('bookings.pay.reject', $booking) }}">
             @csrf
-            <button type="submit" class="btn btn-sm btn-ghost rounded-full whitespace-nowrap">Tolak</button>
+            <button type="submit" class="btn btn-sm btn-ghost text-error rounded-full">Tolak</button>
           </form>
         @endif
         <form method="POST" action="{{ route('bookings.pay.approve', $booking) }}" onsubmit="return confirm('Pastikan dana sudah masuk ke rekening/QRIS toko. Lanjut ACC?')">
           @csrf
-          <button type="submit" class="btn btn-sm btn-primary rounded-full whitespace-nowrap">ACC Pembayaran</button>
+          <button type="submit" class="btn btn-sm btn-primary rounded-full">ACC Pembayaran</button>
+        </form>
+      @elseif($booking->payment_status === 'paid' && $booking->status === 'booked')
+        <form method="POST" action="{{ route('bookings.status', $booking) }}">
+          @csrf @method('PATCH')
+          <input type="hidden" name="status" value="active" />
+          <button type="submit" class="btn btn-sm btn-primary rounded-full">Tandai Sudah Diambil</button>
         </form>
       @endif
     </div>

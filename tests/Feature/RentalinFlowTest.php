@@ -237,14 +237,21 @@ class RentalinFlowTest extends TestCase
             ->assertSee($dynamic)
             ->assertSee('https://wa.me/6281299887766');
 
+        // Sebelum di-ACC Owner, unit TIDAK BOLEH ditandai Diambil (active)
+        $this->actingAs($adminPwt)->patch(route('bookings.status', $booking), ['status' => 'active'])
+            ->assertSessionHasErrors('status');
+        $this->assertSame('booked', $booking->fresh()->status);
+
         // Admin toko hanya bisa mengajukan, tidak bisa ACC sendiri
         $this->actingAs($adminPwt)->post(route('bookings.pay.request', $booking))->assertRedirect();
         $this->assertSame('waiting', $booking->fresh()->payment_status);
         $this->actingAs($adminPwt)->post(route('bookings.pay.approve', $booking))->assertForbidden();
+        $this->actingAs($owner)->patch(route('bookings.status', $booking), ['status' => 'active'])
+            ->assertSessionHasErrors('status');
         $this->assertDatabaseMissing('money_notes', ['booking_id' => $booking->id]);
 
         // Owner ACC -> lunas + tercatat di keuangan (sekali saja)
-        $this->actingAs($owner)->post(route('bookings.pay.approve', $booking))->assertRedirect();
+        $this->actingAs($owner)->post(route('bookings.pay.approve', $booking))->assertRedirect(route('bookings.index'));
         $this->actingAs($owner)->post(route('bookings.pay.approve', $booking))->assertRedirect();
 
         $booking->refresh();
@@ -256,7 +263,7 @@ class RentalinFlowTest extends TestCase
 
         $this->get(route('invoice.public', $booking->invoice_token))->assertOk()->assertSee('LUNAS');
 
-        // Bentrok jadwal tetap ditolak
+        // Bentrok jadwal tetap ditolak selama pesanan aktif/booked
         $this->actingAs($adminPwt)->post(route('bookings.store'), [
             'unit_id' => $unit->id,
             'customer_name' => 'Bentrok User',
@@ -264,6 +271,14 @@ class RentalinFlowTest extends TestCase
             'return_at' => $return->copy()->subHours(2)->format('Y-m-d\TH:i'),
             'daily_rate' => 100000,
         ])->assertSessionHasErrors('unit_id');
+
+        // Setelah di-ACC (lunas), barulah unit bisa ditandai Diambil -> Kembali secara berurutan
+        $this->actingAs($adminPwt)->patch(route('bookings.status', $booking), ['status' => 'returned'])
+            ->assertSessionHasErrors('status');
+        $this->actingAs($adminPwt)->patch(route('bookings.status', $booking), ['status' => 'active'])->assertRedirect();
+        $this->assertSame('active', $booking->fresh()->status);
+        $this->actingAs($adminPwt)->patch(route('bookings.status', $booking), ['status' => 'returned'])->assertRedirect();
+        $this->assertSame('returned', $booking->fresh()->status);
     }
 
     public function test_owner_can_reject_waiting_payment_and_branch_isolation_holds(): void

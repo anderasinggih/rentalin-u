@@ -254,10 +254,33 @@
         this.render();
       },
 
-      diffLabel(min) {
+      diffLabel(min, type) {
+        if (type === 'ACC') return 'Perlu konfirmasi';
         if (min < 0) return `Lewat ${Math.abs(min)} menit`;
         if (min === 0) return 'Sekarang';
         return `${min} menit lagi`;
+      },
+
+      actionHtml(it) {
+        if (it.action_type === 'link') {
+          return `<a href="${it.action_url}" class="btn btn-xs btn-warning rounded-full shrink-0">${it.action_label}</a>`;
+        }
+        if (it.action_type === 'post') {
+          return `
+            <form method="POST" action="${it.action_url}" onsubmit="return confirm('Pastikan dana QRIS sudah masuk. ACC pembayaran?')">
+              <input type="hidden" name="_token" value="${this.csrf}" />
+              <button type="submit" class="btn btn-xs btn-primary rounded-full shrink-0">${it.action_label}</button>
+            </form>
+          `;
+        }
+        return `
+          <form method="POST" action="${it.action_url}">
+            <input type="hidden" name="_token" value="${this.csrf}" />
+            <input type="hidden" name="_method" value="PATCH" />
+            <input type="hidden" name="status" value="${it.next_status}" />
+            <button type="submit" class="btn btn-xs btn-primary rounded-full shrink-0">${it.action_label}</button>
+          </form>
+        `;
       },
 
       async fetchDue() {
@@ -297,18 +320,13 @@
             <div class="py-3 flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5">
-                  <span class="badge badge-xs ${it.type === 'Ambil' ? 'badge-warning' : 'badge-error'} font-bold">${it.type}</span>
+                  <span class="badge badge-xs ${it.badge_class || 'badge-warning'} font-bold">${it.type}</span>
                   <span class="text-sm font-semibold truncate">${it.customer}</span>
                 </div>
                 <div class="text-xs opacity-80 truncate mt-0.5">${it.unit}</div>
-                <div class="text-xs ${it.diff_min < 0 ? 'text-error font-semibold' : 'opacity-60'}">${this.diffLabel(it.diff_min)} • ${it.schedule}</div>
+                <div class="text-xs ${it.diff_min < 0 && it.type !== 'ACC' ? 'text-error font-semibold' : 'opacity-60'}">${this.diffLabel(it.diff_min, it.type)} • ${it.schedule}</div>
               </div>
-              <form method="POST" action="${it.status_url}">
-                <input type="hidden" name="_token" value="${this.csrf}" />
-                <input type="hidden" name="_method" value="PATCH" />
-                <input type="hidden" name="status" value="${it.next_status}" />
-                <button type="submit" class="btn btn-xs btn-primary rounded-full shrink-0">${it.action_label}</button>
-              </form>
+              ${this.actionHtml(it)}
             </div>
           `).join('');
         }
@@ -325,10 +343,10 @@
         banner.innerHTML = `
           <div class="bg-base-200 border border-base-300 rounded-2xl px-4 py-2 space-y-1">
             <div class="flex items-center justify-between pb-1.5 border-b border-base-300 text-xs">
-              <span class="font-semibold">Alarm Pengingat (${active.length})</span>
+              <span class="font-semibold">Pengingat Aktif (${active.length})</span>
               <div class="flex items-center gap-1.5">
-                <button onclick="RentalinNotif.playAlarm(true)" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Bunyikan</button>
-                <button onclick="RentalinNotif.toggleMute()" class="btn btn-xs ${this.muted ? 'btn-neutral' : 'btn-secondary'} rounded-full whitespace-nowrap">
+                <button onclick="RentalinNotif.playAlarm(true)" class="btn btn-xs btn-ghost rounded-full">Bunyikan</button>
+                <button onclick="RentalinNotif.toggleMute()" class="btn btn-xs ${this.muted ? 'btn-neutral' : 'btn-secondary'} rounded-full">
                   ${this.muted ? 'Mode Silent' : 'Silent Alarm'}
                 </button>
               </div>
@@ -337,19 +355,14 @@
               ${active.map(it => `
                 <div class="py-2 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-                    <span class="badge badge-sm ${it.type === 'Ambil' ? 'badge-warning' : 'badge-error'} font-bold">${it.type}</span>
+                    <span class="badge badge-xs ${it.badge_class || 'badge-warning'} font-bold">${it.type}</span>
                     <span class="font-semibold">${it.customer}</span>
                     <span class="opacity-75">${it.unit}</span>
-                    <span class="opacity-60">(${this.diffLabel(it.diff_min)})</span>
+                    <span class="opacity-60">(${this.diffLabel(it.diff_min, it.type)})</span>
                   </div>
                   <div class="flex items-center gap-1.5">
-                    <form method="POST" action="${it.status_url}">
-                      <input type="hidden" name="_token" value="${this.csrf}" />
-                      <input type="hidden" name="_method" value="PATCH" />
-                      <input type="hidden" name="status" value="${it.next_status}" />
-                      <button type="submit" class="btn btn-xs btn-primary rounded-full whitespace-nowrap">${it.action_label}</button>
-                    </form>
-                    <button onclick="RentalinNotif.dismiss('${it.key}')" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Tutup</button>
+                    ${this.actionHtml(it)}
+                    <button onclick="RentalinNotif.dismiss('${it.key}')" class="btn btn-xs btn-ghost rounded-full">Tutup</button>
                   </div>
                 </div>
               `).join('')}
