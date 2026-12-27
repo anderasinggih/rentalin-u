@@ -199,13 +199,13 @@
           <tbody class="divide-y divide-base-300">
             @forelse($bookings as $b)
               <tr>
-                <td>
+                <td class="min-w-[140px]">
                   <div class="font-semibold text-sm">{{ $b->customer_name }}</div>
                   @if($b->customer_phone)
-                    <div class="text-xs opacity-55">{{ $b->customer_phone }}</div>
+                    <div class="text-xs opacity-55 whitespace-nowrap">{{ $b->customer_phone }}</div>
                   @endif
                 </td>
-                <td class="text-sm">
+                <td class="text-sm whitespace-nowrap">
                   {{ $b->unit?->name ?? '-' }}
                   @if($activeBranchId === null && $b->branch)
                     <span class="text-xs opacity-50 ml-1">({{ $b->branch->name }})</span>
@@ -213,7 +213,7 @@
                 </td>
                 <td class="text-xs sm:text-sm whitespace-nowrap">{{ $b->pickup_at->format('d M, H:i') }}</td>
                 <td class="text-xs sm:text-sm whitespace-nowrap">{{ $b->return_at->format('d M, H:i') }}</td>
-                <td class="text-xs">
+                <td class="text-xs whitespace-nowrap">
                   @if($b->voucher)
                     <span class="badge badge-xs badge-neutral font-semibold">{{ $b->voucher->code }}</span>
                   @else
@@ -226,15 +226,16 @@
                     <div class="text-[11px] text-success">Hemat Rp {{ number_format($b->discount_amount, 0, ',', '.') }}</div>
                   @endif
                 </td>
-                <td>
-                  @if($b->status === 'booked')
-                    <span class="badge badge-sm badge-warning font-semibold">Booking</span>
-                  @elseif($b->status === 'active')
-                    <span class="badge badge-sm badge-primary font-semibold">Disewa</span>
-                  @else
-                    <span class="badge badge-sm badge-neutral">Selesai</span>
-                  @endif
-                  <div class="mt-1">
+                <td class="whitespace-nowrap">
+                  <div class="flex flex-col items-start gap-1">
+                    @if($b->status === 'booked')
+                      <span class="badge badge-xs badge-warning font-semibold">Booking</span>
+                    @elseif($b->status === 'active')
+                      <span class="badge badge-xs badge-primary font-semibold">Disewa</span>
+                    @else
+                      <span class="badge badge-xs badge-neutral">Selesai</span>
+                    @endif
+
                     @if($b->payment_status === 'paid')
                       <span class="badge badge-xs badge-success font-semibold">Lunas</span>
                     @elseif($b->payment_status === 'waiting')
@@ -244,7 +245,7 @@
                     @endif
                   </div>
                 </td>
-                <td class="text-right">
+                <td class="text-right whitespace-nowrap">
                   <div class="inline-flex items-center gap-1">
                     <a href="{{ $b->publicInvoiceUrl() }}" target="_blank" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Invoice</a>
                     <a href="{{ $b->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-xs btn-success rounded-full whitespace-nowrap">WA</a>

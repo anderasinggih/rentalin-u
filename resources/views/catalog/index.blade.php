@@ -19,14 +19,14 @@
         <input name="name" type="text" required placeholder="Nama HH (mis: iPhone 13 Pink #2)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full px-4" />
         <div class="flex flex-wrap gap-2">
           @if(auth()->user()->isOwner() && $activeBranchId === null)
-            <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full flex-1 min-w-[120px]">
+            <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full flex-1 w-auto min-w-[120px]">
               @foreach($branches as $br)
                 <option value="{{ $br->id }}">{{ $br->name }}</option>
               @endforeach
             </select>
           @endif
-          <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif / 24 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 min-w-[130px] px-4" />
-          <button type="submit" class="btn btn-sm btn-primary rounded-full px-5 whitespace-nowrap">Tambah</button>
+          <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif / 24 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 w-auto min-w-[130px] px-4" />
+          <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Tambah</button>
         </div>
       </form>
 

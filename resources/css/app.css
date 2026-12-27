@@ -78,8 +78,33 @@ html, body {
 }
 
 .btn {
-    white-space: nowrap;
-    flex-wrap: nowrap;
+    white-space: nowrap !important;
+    flex-wrap: nowrap !important;
+    line-height: 1.15 !important;
+    flex-shrink: 0;
+}
+
+.badge {
+    white-space: nowrap !important;
+    flex-wrap: nowrap !important;
+    width: max-content !important;
+    height: auto !important;
+    min-height: var(--size);
+    line-height: 1.2 !important;
+    padding-block: 0.2rem;
+    padding-inline: 0.6rem;
+}
+
+.badge-xs {
+    font-size: 0.6875rem;
+    padding-block: 0.175rem;
+    padding-inline: 0.5rem;
+}
+
+.badge-sm {
+    font-size: 0.75rem;
+    padding-block: 0.225rem;
+    padding-inline: 0.625rem;
 }
 
 .ios-tabbar {

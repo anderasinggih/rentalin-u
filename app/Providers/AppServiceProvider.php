@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Core\BranchContext;
 use App\Models\Branch;
 use App\Models\User;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -16,6 +17,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Paginator::defaultView('vendor.pagination.rentalin');
+
         if ($this->app->isProduction()) {
             URL::forceScheme('https');
         }

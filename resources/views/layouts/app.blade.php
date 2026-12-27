@@ -60,7 +60,7 @@
               Cabang &amp; Akun
             </button>
           @else
-            <span class="badge badge-neutral font-medium px-3 py-3 whitespace-nowrap">
+            <span class="badge badge-sm badge-neutral font-medium">
               {{ auth()->user()->branch?->name ?? '-' }}
             </span>
           @endif
@@ -72,10 +72,10 @@
             <span id="notifTriggerLabel" class="inline-block whitespace-nowrap leading-none">Notif (0)</span>
           </button>
           <div tabindex="0" class="dropdown-content bg-base-200 z-40 mt-2 w-[calc(100vw-2rem)] max-w-sm rounded-2xl p-4 border border-base-300">
-            <div class="flex items-center justify-between pb-3 border-b border-base-300">
-              <span class="text-sm font-bold">Pengingat &amp; Alarm</span>
-              <div class="flex items-center gap-1.5">
-                <select id="leadTimeSelect" onchange="RentalinNotif.fetchDue()" class="select select-xs bg-base-100 border border-base-300 rounded-full">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-base-300">
+              <span class="text-sm font-bold whitespace-nowrap">Pengingat &amp; Alarm</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <select id="leadTimeSelect" onchange="RentalinNotif.fetchDue()" class="select select-xs bg-base-100 border border-base-300 rounded-full w-24">
                   <option value="30">30 mnt</option>
                   <option value="60" selected>1 jam</option>
                   <option value="180">3 jam</option>
@@ -219,12 +219,12 @@
           <div class="text-xs opacity-60">Daftar Cabang</div>
           <div class="flex flex-wrap gap-1.5">
             @foreach($navBranches as $br)
-              <span class="badge badge-neutral px-3 py-2.5">{{ $br->name }} ({{ $br->code }})</span>
+              <span class="badge badge-sm badge-neutral">{{ $br->name }} ({{ $br->code }})</span>
             @endforeach
           </div>
           <form method="POST" action="{{ route('branches.store') }}" class="flex gap-2 pt-1">
             @csrf
-            <input name="name" type="text" required placeholder="Nama cabang baru" class="input input-sm bg-base-100 border border-base-300 rounded-full flex-1 px-4" />
+            <input name="name" type="text" required placeholder="Nama cabang baru" class="input input-sm bg-base-100 border border-base-300 rounded-full flex-1 w-auto min-w-0 px-4" />
             <input name="code" type="text" required maxlength="16" placeholder="Kode" class="input input-sm bg-base-100 border border-base-300 rounded-full w-24 uppercase px-3" />
             <button type="submit" class="btn btn-sm btn-primary rounded-full px-4">Tambah</button>
           </form>
@@ -247,16 +247,16 @@
           <form method="POST" action="{{ route('users.store') }}" class="space-y-2 pt-2">
             @csrf
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input name="name" type="text" required placeholder="Nama akun" class="input input-sm bg-base-100 border border-base-300 rounded-full px-4" />
-              <input name="email" type="email" required placeholder="Email login" class="input input-sm bg-base-100 border border-base-300 rounded-full px-4" />
+              <input name="name" type="text" required placeholder="Nama akun" class="input input-sm bg-base-100 border border-base-300 rounded-full w-full px-4" />
+              <input name="email" type="email" required placeholder="Email login" class="input input-sm bg-base-100 border border-base-300 rounded-full w-full px-4" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input name="password" type="password" required minlength="6" placeholder="Password" class="input input-sm bg-base-100 border border-base-300 rounded-full px-4" />
-              <select name="role" onchange="document.getElementById('newUserBranchSel').disabled = this.value === 'owner'" class="select select-sm bg-base-100 border border-base-300 rounded-full">
+              <input name="password" type="password" required minlength="6" placeholder="Password" class="input input-sm bg-base-100 border border-base-300 rounded-full w-full px-4" />
+              <select name="role" onchange="document.getElementById('newUserBranchSel').disabled = this.value === 'owner'" class="select select-sm bg-base-100 border border-base-300 rounded-full w-full">
                 <option value="admin_toko">Admin Toko</option>
                 <option value="owner">Owner</option>
               </select>
-              <select id="newUserBranchSel" name="branch_id" class="select select-sm bg-base-100 border border-base-300 rounded-full">
+              <select id="newUserBranchSel" name="branch_id" class="select select-sm bg-base-100 border border-base-300 rounded-full w-full">
                 @foreach($navBranches as $br)
                   <option value="{{ $br->id }}">{{ $br->name }}</option>
                 @endforeach

@@ -12,9 +12,9 @@
         </p>
       </div>
 
-      <form method="GET" action="{{ route('activity.index') }}" class="flex flex-wrap items-center gap-2">
+      <form method="GET" action="{{ route('activity.index') }}" class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
         @if(auth()->user()->isOwner())
-          <select name="branch" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full">
+          <select name="branch" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-44">
             <option value="all" {{ $branchFilter === 'all' || $branchFilter === null ? 'selected' : '' }}>Semua Cabang</option>
             @foreach($branches as $br)
               <option value="{{ $br->id }}" {{ (string) $branchFilter === (string) $br->id ? 'selected' : '' }}>{{ $br->name }}</option>
@@ -22,7 +22,7 @@
           </select>
         @endif
 
-        <input name="q" value="{{ $search }}" type="search" placeholder="Cari aktivitas, user, unit, penyewa..." class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-72 px-4" />
+        <input name="q" value="{{ $search }}" type="search" placeholder="Cari aktivitas, user, unit, penyewa..." class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 sm:w-72 min-w-0 px-4" />
         <button type="submit" class="btn btn-sm btn-primary rounded-full px-4">Cari</button>
       </form>
     </div>

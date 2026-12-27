@@ -23,29 +23,29 @@
       @endif
 
       <form method="GET" action="{{ route('recap.index') }}">
-        <input name="month" type="month" value="{{ $month }}" onchange="this.form.submit()" class="input input-sm bg-base-200 border border-base-300 rounded-full px-4" />
+        <input name="month" type="month" value="{{ $month }}" onchange="this.form.submit()" class="input input-sm bg-base-200 border border-base-300 rounded-full w-auto px-4" />
       </form>
     </div>
 
     <div class="bg-base-200 border border-base-300 rounded-2xl grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-base-300 overflow-hidden">
-      <div class="p-4">
+      <div class="p-4 min-w-0">
         <div class="text-xs opacity-60">Pesanan</div>
-        <div class="text-2xl font-bold mt-1">{{ $totalOrders }}</div>
+        <div class="text-lg sm:text-2xl font-bold mt-1 whitespace-nowrap">{{ $totalOrders }}</div>
         <div class="text-xs opacity-60 mt-1">{{ $activeOrders }} disewa, {{ $returnedOrders }} selesai</div>
       </div>
-      <div class="p-4">
+      <div class="p-4 min-w-0">
         <div class="text-xs opacity-60">Pemasukan</div>
-        <div class="text-2xl font-bold text-success mt-1">Rp {{ number_format($totalIn, 0, ',', '.') }}</div>
-        <div class="text-xs opacity-60 mt-1">QRIS Rp {{ number_format($qrisIn, 0, ',', '.') }}</div>
+        <div class="text-lg sm:text-2xl font-bold text-success mt-1 whitespace-nowrap">Rp {{ number_format($totalIn, 0, ',', '.') }}</div>
+        <div class="text-xs opacity-60 mt-1 truncate">QRIS Rp {{ number_format($qrisIn, 0, ',', '.') }}</div>
       </div>
-      <div class="p-4">
+      <div class="p-4 min-w-0">
         <div class="text-xs opacity-60">Pengeluaran</div>
-        <div class="text-2xl font-bold text-error mt-1">Rp {{ number_format($totalOut, 0, ',', '.') }}</div>
+        <div class="text-lg sm:text-2xl font-bold text-error mt-1 whitespace-nowrap">Rp {{ number_format($totalOut, 0, ',', '.') }}</div>
         <div class="text-xs opacity-60 mt-1">{{ $expenseCount }} catatan keluar</div>
       </div>
-      <div class="p-4">
+      <div class="p-4 min-w-0">
         <div class="text-xs opacity-60">Kas Bersih</div>
-        <div class="text-2xl font-bold mt-1">Rp {{ number_format($net, 0, ',', '.') }}</div>
+        <div class="text-lg sm:text-2xl font-bold mt-1 whitespace-nowrap">Rp {{ number_format($net, 0, ',', '.') }}</div>
         <div class="text-xs opacity-60 mt-1">{{ $readyUnitsCount }} dari {{ $totalUnitsCount }} unit ready</div>
       </div>
     </div>
@@ -114,9 +114,9 @@
               <tbody class="divide-y divide-base-300">
                 @forelse($units as $u)
                   <tr>
-                    <td class="text-sm font-medium">{{ $u->name }}</td>
-                    <td class="text-xs opacity-70">{{ $u->branch?->name ?? '-' }}</td>
-                    <td class="text-right text-sm font-semibold">{{ $unitCounts->get($u->id, 0) }}x</td>
+                    <td class="text-sm font-medium whitespace-nowrap">{{ $u->name }}</td>
+                    <td class="text-xs opacity-70 whitespace-nowrap">{{ $u->branch?->name ?? '-' }}</td>
+                    <td class="text-right text-sm font-semibold whitespace-nowrap">{{ $unitCounts->get($u->id, 0) }}x</td>
                   </tr>
                 @empty
                   <tr><td colspan="3" class="text-center py-6 text-xs opacity-50">Belum ada unit.</td></tr>
