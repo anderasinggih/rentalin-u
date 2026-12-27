@@ -32,6 +32,7 @@ Route::middleware(['auth', 'branch.active'])->group(function () {
     // Menu 2: Unit & Voucher Promo
     Route::get('/unit-voucher', [CatalogController::class, 'index'])->name('catalog.index');
     Route::post('/units', [CatalogController::class, 'storeUnit'])->name('units.store');
+    Route::put('/units/{unit}', [CatalogController::class, 'updateUnit'])->name('units.update');
     Route::patch('/units/{unit}/toggle', [CatalogController::class, 'toggleUnitStatus'])->name('units.toggle');
     Route::delete('/units/{unit}', [CatalogController::class, 'destroyUnit'])->name('units.destroy');
 

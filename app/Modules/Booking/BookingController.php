@@ -4,6 +4,7 @@ namespace App\Modules\Booking;
 
 use App\Core\ActivityRecorder;
 use App\Core\BranchContext;
+use App\Core\Pricing;
 use App\Core\Qris;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
@@ -111,6 +112,7 @@ class BookingController extends Controller
                 'branch_id' => $u->branch_id,
                 'name' => $u->name,
                 'daily_rate' => $u->daily_rate,
+                'half_day_rate' => $u->half_day_rate,
             ])->values(),
             'vouchersJson' => $vouchers->values(),
             'branches' => Branch::query()->where('is_active', true)->orderBy('name')->get(),
@@ -129,6 +131,7 @@ class BookingController extends Controller
             'pickup_at' => ['required', 'date'],
             'return_at' => ['required', 'date', 'after:pickup_at'],
             'daily_rate' => ['required', 'integer', 'min:0'],
+            'half_day_rate' => ['nullable', 'integer', 'min:0'],
             'raw_text' => ['nullable', 'string'],
         ]);
 
@@ -162,7 +165,8 @@ class BookingController extends Controller
 
         $hours = max(1, (int) round($pickupAt->diffInMinutes($returnAt) / 60));
         $dailyRate = (int) $data['daily_rate'];
-        $subtotal = (int) (round((($dailyRate / 24) * $hours) / 500) * 500);
+        $halfDayRate = ! empty($data['half_day_rate']) ? (int) $data['half_day_rate'] : null;
+        $subtotal = Pricing::subtotal($hours, $dailyRate, $halfDayRate);
         $discount = 0;
         $appliedVoucher = null;
 
@@ -189,10 +193,11 @@ class BookingController extends Controller
             'voucher_id' => $appliedVoucher?->id,
             'created_by' => $user->id,
             'customer_name' => trim($data['customer_name']),
-            'customer_phone' => $data['customer_phone'] ? trim($data['customer_phone']) : null,
+            'customer_phone' => ! empty($data['customer_phone']) ? trim($data['customer_phone']) : null,
             'pickup_at' => $pickupAt,
             'return_at' => $returnAt,
             'daily_rate' => $dailyRate,
+            'half_day_rate' => $halfDayRate,
             'subtotal' => $subtotal,
             'discount_amount' => $discount,
             'total_amount' => $total,

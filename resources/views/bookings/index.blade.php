@@ -351,15 +351,20 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="text-xs opacity-60 pl-1">Tarif / 24 Jam (Rp)</label>
+            <label class="text-xs opacity-60 pl-1">Tarif 24 Jam (Rp)</label>
             <input id="bfRate" name="daily_rate" type="number" min="0" step="5000" oninput="recalcSummary()" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
           </div>
           <div>
-            <label class="text-xs opacity-60 pl-1">Voucher Promo</label>
-            <select id="bfVoucher" name="voucher_id" onchange="recalcSummary()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+            <label class="text-xs opacity-60 pl-1">Tarif 12 Jam (Rp)</label>
+            <input id="bfRate12" name="half_day_rate" type="number" min="0" step="5000" placeholder="Otomatis" oninput="recalcSummary()" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
           </div>
+        </div>
+
+        <div>
+          <label class="text-xs opacity-60 pl-1">Voucher Promo</label>
+          <select id="bfVoucher" name="voucher_id" onchange="recalcSummary()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
         </div>
 
         <!-- Rincian Hitungan Live -->
@@ -367,6 +372,10 @@
           <div class="flex justify-between">
             <span class="opacity-60">Durasi Sewa</span>
             <span id="sumDuration" class="font-medium">-</span>
+          </div>
+          <div id="sumTierRow" class="flex justify-between gap-3 hidden">
+            <span class="opacity-60 shrink-0">Rincian Tarif</span>
+            <span id="sumTier" class="font-medium text-right"></span>
           </div>
           <div class="flex justify-between">
             <span class="opacity-60">Subtotal</span>
@@ -453,7 +462,10 @@
   function onUnitChange() {
     const uId = Number(document.getElementById('bfUnit').value);
     const u = READY_UNITS.find(x => x.id === uId);
-    if (u) document.getElementById('bfRate').value = u.daily_rate || 0;
+    if (u) {
+      document.getElementById('bfRate').value = u.daily_rate || 0;
+      document.getElementById('bfRate12').value = u.half_day_rate || '';
+    }
     recalcSummary();
   }
 
@@ -461,11 +473,13 @@
     const pVal = document.getElementById('bfPickup').value;
     const rVal = document.getElementById('bfReturn').value;
     const rate = Math.max(0, Number(document.getElementById('bfRate').value || 0));
+    const rate12 = Math.max(0, Number(document.getElementById('bfRate12').value || 0));
     const vId = Number(document.getElementById('bfVoucher').value || 0);
     const vc = ACTIVE_VOUCHERS.find(v => v.id === vId);
 
     if (!pVal || !rVal || new Date(rVal) <= new Date(pVal)) {
       document.getElementById('sumDuration').textContent = '-';
+      document.getElementById('sumTierRow').classList.add('hidden');
       document.getElementById('sumSubtotal').textContent = 'Rp 0';
       document.getElementById('sumTotal').textContent = 'Rp 0';
       document.getElementById('sumDiscountRow').classList.add('hidden');
@@ -474,7 +488,22 @@
     }
 
     const hours = Math.max(1, Math.round((new Date(rVal) - new Date(pVal)) / 3600000));
-    const subtotal = Math.round(((rate / 24) * hours) / 500) * 500;
+    let subtotal;
+    let tierTxt = '';
+    if (!rate12) {
+      subtotal = Math.round(((rate / 24) * hours) / 500) * 500;
+    } else {
+      const days = Math.floor(hours / 24);
+      const rest = hours % 24;
+      subtotal = days * rate;
+      const parts = [];
+      if (days > 0) parts.push(`${days} hari x ${fmtRp(rate)}`);
+      if (rest > 0) {
+        if (rest <= 12) { subtotal += rate12; parts.push(`${rest} jam (tarif 12 jam) ${fmtRp(rate12)}`); }
+        else { subtotal += rate; parts.push(`${rest} jam (dihitung 1 hari) ${fmtRp(rate)}`); }
+      }
+      tierTxt = parts.join(' + ');
+    }
     let discount = 0;
     let note = '';
 
@@ -496,6 +525,8 @@
     const daysTxt = hours >= 24 ? ` (${(hours / 24).toFixed(hours % 24 === 0 ? 0 : 1)} hari)` : '';
 
     document.getElementById('sumDuration').textContent = `${hours} jam${daysTxt}`;
+    document.getElementById('sumTier').textContent = tierTxt;
+    document.getElementById('sumTierRow').classList.toggle('hidden', !tierTxt);
     document.getElementById('sumSubtotal').textContent = fmtRp(subtotal);
     document.getElementById('sumTotal').textContent = fmtRp(total);
 

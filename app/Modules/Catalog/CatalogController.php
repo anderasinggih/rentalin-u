@@ -25,6 +25,7 @@ class CatalogController extends Controller
             'branch_id' => ['nullable', 'exists:branches,id'],
             'name' => ['required', 'string', 'max:150'],
             'daily_rate' => ['nullable', 'integer', 'min:0'],
+            'half_day_rate' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $branchId = BranchContext::resolveWriteBranchId(isset($data['branch_id']) ? (int) $data['branch_id'] : null);
@@ -36,12 +37,37 @@ class CatalogController extends Controller
             'branch_id' => $branchId,
             'name' => trim($data['name']),
             'daily_rate' => (int) ($data['daily_rate'] ?? 100000),
+            'half_day_rate' => ! empty($data['half_day_rate']) ? (int) $data['half_day_rate'] : null,
             'status' => 'ready',
         ]);
 
         ActivityRecorder::record('unit.created', "Menambah unit {$unit->name} (Rp ".number_format($unit->daily_rate, 0, ',', '.').'/24j)', $branchId);
 
         return redirect()->route('settings.index', ['tab' => 'unit'])->with('status', "Unit {$unit->name} ditambahkan.");
+    }
+
+    public function updateUnit(Request $request, Unit $unit): RedirectResponse
+    {
+        $user = Auth::user();
+        if ($user->isAdminToko() && $unit->branch_id !== $user->branch_id) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'daily_rate' => ['required', 'integer', 'min:0'],
+            'half_day_rate' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $unit->update([
+            'name' => trim($data['name']),
+            'daily_rate' => (int) $data['daily_rate'],
+            'half_day_rate' => ! empty($data['half_day_rate']) ? (int) $data['half_day_rate'] : null,
+        ]);
+
+        ActivityRecorder::record('unit.updated', "Mengubah unit {$unit->name} (24j Rp ".number_format($unit->daily_rate, 0, ',', '.').', 12j '.($unit->half_day_rate ? 'Rp '.number_format($unit->half_day_rate, 0, ',', '.') : 'otomatis').')', $unit->branch_id);
+
+        return redirect()->route('settings.index', ['tab' => 'unit'])->with('status', "Unit {$unit->name} diperbarui.");
     }
 
     public function toggleUnitStatus(Unit $unit): RedirectResponse

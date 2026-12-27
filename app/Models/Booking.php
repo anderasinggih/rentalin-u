@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'invoice_token', 'branch_id', 'unit_id', 'voucher_id', 'created_by',
     'customer_name', 'customer_phone', 'pickup_at', 'return_at',
-    'daily_rate', 'subtotal', 'discount_amount', 'total_amount', 'status', 'raw_text',
+    'daily_rate', 'half_day_rate', 'subtotal', 'discount_amount', 'total_amount', 'status', 'raw_text',
     'payment_status', 'payment_requested_at', 'paid_at', 'approved_by',
 ])]
 class Booking extends Model

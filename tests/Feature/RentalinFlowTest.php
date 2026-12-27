@@ -189,6 +189,25 @@ class RentalinFlowTest extends TestCase
         $this->assertDatabaseMissing('vouchers', ['id' => $voucher->id]);
     }
 
+    public function test_unit_filter_by_name_status_and_branch(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $jog = Branch::where('code', 'JOG')->firstOrFail();
+
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'q' => 'Pink']))
+            ->assertOk()->assertSee('iPhone 13 Pink #1')->assertDontSee('iPhone 11 128GB Hitam');
+
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ustatus' => 'maintenance']))
+            ->assertOk()->assertSee('iPhone 12 Putih #1')->assertDontSee('iPhone 13 Pink #1');
+
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ubranch' => $jog->id]))
+            ->assertOk()->assertSee('iPhone 14 Blue #1')->assertDontSee('iPhone 13 Pink #1');
+
+        // Unit yang sedang disewa (booking active) hanya muncul di filter "rented"
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ustatus' => 'rented']))
+            ->assertOk()->assertSee('iPhone 15 Pro Natural')->assertDontSee('iPhone 12 Putih #1');
+    }
+
     public function test_static_qris_is_converted_to_valid_dynamic_qris(): void
     {
         $static = $this->staticQris();
@@ -391,5 +410,48 @@ class RentalinFlowTest extends TestCase
             ->assertJsonFragment(['customer' => 'Dimas Pratama', 'type' => 'Ambil'])
             ->assertJsonFragment(['customer' => 'Nabila Putri', 'type' => 'Kembali'])
             ->assertJsonMissing(['customer' => 'Alya Kusuma']);
+    }
+
+    public function test_pricing_tiers_with_separate_12_hour_rate(): void
+    {
+        $this->assertSame(70000, \App\Core\Pricing::subtotal(12, 100000, 70000));
+        $this->assertSame(70000, \App\Core\Pricing::subtotal(5, 100000, 70000));
+        $this->assertSame(100000, \App\Core\Pricing::subtotal(24, 100000, 70000));
+        $this->assertSame(170000, \App\Core\Pricing::subtotal(36, 100000, 70000));
+        $this->assertSame(200000, \App\Core\Pricing::subtotal(37, 100000, 70000));
+        // Tanpa tarif 12 jam: proporsional seperti sebelumnya
+        $this->assertSame(50000, \App\Core\Pricing::subtotal(12, 100000, null));
+    }
+
+    public function test_unit_filters_edit_and_12_hour_booking(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'uq' => 'Pink']))
+            ->assertOk()->assertSee('iPhone 13 Pink #1')->assertDontSee('iPhone 11 128GB');
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'us' => 'maintenance']))
+            ->assertOk()->assertSee('iPhone 12 Putih #1')->assertDontSee('iPhone 13 Pink #1');
+        $jog = Branch::where('code', 'JOG')->firstOrFail();
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ub' => $jog->id]))
+            ->assertOk()->assertSee('iPhone 14 Blue #1')->assertDontSee('iPhone 13 Pink #1');
+
+        $unit = Unit::where('name', 'iPhone 13 Pink #2')->firstOrFail();
+        $this->actingAs($adminPwt)->put(route('units.update', $unit), ['name' => $unit->name, 'daily_rate' => 100000, 'half_day_rate' => 70000])->assertRedirect();
+        $this->assertSame(70000, (int) $unit->fresh()->half_day_rate);
+
+        $pickup = now()->addDays(20)->setTime(10, 0);
+        $this->actingAs($adminPwt)->post(route('bookings.store'), [
+            'unit_id' => $unit->id,
+            'customer_name' => 'Sewa 12 Jam',
+            'pickup_at' => $pickup->format('Y-m-d\TH:i'),
+            'return_at' => $pickup->copy()->addHours(12)->format('Y-m-d\TH:i'),
+            'daily_rate' => 100000,
+            'half_day_rate' => 70000,
+        ]);
+
+        $booking = Booking::where('customer_name', 'Sewa 12 Jam')->firstOrFail();
+        $this->assertSame(70000, (int) $booking->total_amount);
+        $this->assertSame(70000, (int) $booking->half_day_rate);
     }
 }

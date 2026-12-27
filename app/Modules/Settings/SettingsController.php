@@ -32,12 +32,55 @@ class SettingsController extends Controller
 
         $activeBranchId = BranchContext::activeBranchId($user);
 
-        $units = BranchContext::applyScope(
+        $unitSearch = trim((string) $request->query('uq', ''));
+        $unitStatus = (string) $request->query('us', 'all');
+        $unitBranch = $user->isOwner() && is_numeric($request->query('ub')) ? (int) $request->query('ub') : null;
+
+        $unitsQuery = BranchContext::applyScope(
             Unit::query()
                 ->with(['branch', 'bookings' => fn ($q) => $q->where('status', 'active')])
                 ->orderBy('branch_id')
                 ->orderBy('name')
-        )->get();
+        );
+
+        if ($unitSearch !== '') {
+            $unitsQuery->where('name', 'like', "%{$unitSearch}%");
+        }
+        if ($unitBranch !== null) {
+            $unitsQuery->where('branch_id', $unitBranch);
+        }
+        if ($unitStatus === 'maintenance') {
+            $unitsQuery->where('status', 'maintenance');
+        } elseif ($unitStatus === 'rented') {
+            $unitsQuery->where('status', 'ready')->whereHas('bookings', fn ($q) => $q->where('status', 'active'));
+        } elseif ($unitStatus === 'ready') {
+            $unitsQuery->where('status', 'ready')->whereDoesntHave('bookings', fn ($q) => $q->where('status', 'active'));
+        } else {
+            $unitStatus = 'all';
+        }
+
+        $units = $unitsQuery->get();
+
+        $unitTotal = $units->count();
+        $unitQ = trim((string) $request->query('q', ''));
+        $unitStatus = (string) $request->query('ustatus', '');
+        $unitBranch = $user->isOwner() && $activeBranchId === null ? (int) $request->query('ubranch', 0) : 0;
+
+        $units = $units->filter(function (Unit $u) use ($unitQ, $unitStatus, $unitBranch) {
+            if ($unitQ !== '' && ! str_contains(mb_strtolower($u->name), mb_strtolower($unitQ))) {
+                return false;
+            }
+            if ($unitBranch && $u->branch_id !== $unitBranch) {
+                return false;
+            }
+
+            return match ($unitStatus) {
+                'maintenance' => $u->status === 'maintenance',
+                'rented' => $u->status === 'ready' && $u->bookings->isNotEmpty(),
+                'ready' => $u->status === 'ready' && $u->bookings->isEmpty(),
+                default => true,
+            };
+        })->values();
 
         $vouchersQuery = Voucher::query()->with('branches:id,name,code')->orderByDesc('id');
         if ($activeBranchId !== null) {
@@ -58,7 +101,12 @@ class SettingsController extends Controller
 
         return view('settings.index', [
             'tab' => $tab,
+            'unitTotal' => $unitTotal,
+            'unitFilter' => ['q' => $unitQ, 'status' => $unitStatus, 'branch' => $unitBranch],
             'units' => $units,
+            'unitSearch' => $unitSearch,
+            'unitStatus' => $unitStatus,
+            'unitBranch' => $unitBranch,
             'vouchers' => $vouchersQuery->get(),
             'branches' => $allBranches,
             'users' => $user->isOwner() ? User::query()->with('branch')->orderBy('role')->orderBy('name')->get() : collect(),

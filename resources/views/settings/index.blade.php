@@ -6,7 +6,7 @@
   @php
     $isOwner = auth()->user()->isOwner();
     $subTabs = [
-      'unit' => 'Unit (' . $units->count() . ')',
+      'unit' => 'Unit (' . $unitTotal . ')',
       'voucher' => 'Voucher Promo (' . $vouchers->count() . ')',
     ];
     if ($isOwner) {
@@ -36,28 +36,54 @@
 
     {{-- TAB 1: UNIT --}}
     @if($tab === 'unit')
-      <div class="max-w-3xl space-y-4">
+      <div class="max-w-4xl space-y-4">
         <form method="POST" action="{{ route('units.store') }}" class="flex flex-col sm:flex-row flex-wrap gap-2">
           @csrf
           <input name="name" type="text" required placeholder="Nama HH (mis: iPhone 13 Pink #2)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-auto sm:flex-1 min-w-0 px-4" />
           @if($isOwner && $activeBranchId === null)
-            <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-44">
+            <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40">
               @foreach($branches as $br)
                 <option value="{{ $br->id }}">{{ $br->name }}</option>
               @endforeach
             </select>
           @endif
-          <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif / 24 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-44 px-4" />
+          <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif 24 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
+          <input name="half_day_rate" type="number" min="0" step="5000" placeholder="Tarif 12 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
           <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Tambah Unit</button>
+        </form>
+        <p class="text-xs opacity-55 pl-1">Tarif 12 jam dikenakan untuk sewa sampai 12 jam. Kosongkan jika harga 12 jam mengikuti perhitungan otomatis dari tarif 24 jam.</p>
+
+        <form method="GET" action="{{ route('settings.index') }}" class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <input type="hidden" name="tab" value="unit" />
+          <input name="uq" value="{{ $unitSearch }}" type="search" placeholder="Cari nama unit..." class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 w-auto min-w-0 px-4" />
+          @if($isOwner)
+            <select name="ub" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40">
+              <option value="">Semua Cabang</option>
+              @foreach($branches as $br)
+                <option value="{{ $br->id }}" {{ $unitBranch === $br->id ? 'selected' : '' }}>{{ $br->name }}</option>
+              @endforeach
+            </select>
+          @endif
+          <select name="us" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40">
+            @foreach(['all' => 'Semua Status', 'ready' => 'Ready', 'rented' => 'Sedang Disewa', 'maintenance' => 'Maintenance'] as $k => $l)
+              <option value="{{ $k }}" {{ $unitStatus === $k ? 'selected' : '' }}>{{ $l }}</option>
+            @endforeach
+          </select>
+          <button type="submit" class="btn btn-sm btn-secondary rounded-full px-4">Cari</button>
+          @if($unitSearch !== '' || $unitStatus !== 'all' || $unitBranch !== null)
+            <a href="{{ route('settings.index', ['tab' => 'unit']) }}" class="btn btn-sm btn-ghost rounded-full">Reset</a>
+          @endif
         </form>
 
         <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
           @forelse($units as $u)
+            @php $unitEditPayload = ['action' => route('units.update', $u), 'name' => $u->name, 'daily_rate' => $u->daily_rate, 'half_day_rate' => $u->half_day_rate]; @endphp
             <div class="px-4 py-3 flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-medium truncate">{{ $u->name }}</div>
                 <div class="text-xs opacity-55">
-                  Rp {{ number_format($u->daily_rate, 0, ',', '.') }}/24 jam
+                  24 jam Rp {{ number_format($u->daily_rate, 0, ',', '.') }}
+                  • 12 jam {{ $u->half_day_rate ? 'Rp '.number_format($u->half_day_rate, 0, ',', '.') : 'otomatis' }}
                   @if($activeBranchId === null && $u->branch)
                     • {{ $u->branch->name }}
                   @endif
@@ -73,6 +99,8 @@
                   <span class="badge badge-xs badge-success font-semibold">Ready</span>
                 @endif
 
+                <button type="button" onclick='openUnitModal(@json($unitEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
+
                 <form method="POST" action="{{ route('units.toggle', $u) }}">
                   @csrf @method('PATCH')
                   <button type="submit" class="btn btn-xs btn-ghost rounded-full">{{ $u->status === 'ready' ? 'Set Maint' : 'Set Ready' }}</button>
@@ -85,10 +113,41 @@
               </div>
             </div>
           @empty
-            <div class="px-4 py-8 text-center text-xs opacity-50">Belum ada unit.</div>
+            <div class="px-4 py-8 text-center text-xs opacity-50">Tidak ada unit{{ ($unitSearch !== '' || $unitStatus !== 'all' || $unitBranch !== null) ? ' yang cocok dengan filter' : '' }}.</div>
           @endforelse
         </div>
       </div>
+
+      <dialog id="unitModal" class="modal modal-bottom sm:modal-middle">
+        <div class="modal-box max-w-sm bg-base-200 border border-base-300 p-5 rounded-3xl">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-base">Edit Unit</h3>
+            <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+          </div>
+          <form id="unitForm" method="POST" action="" class="space-y-3">
+            @csrf @method('PUT')
+            <div>
+              <label class="text-xs opacity-60 pl-1">Nama Unit</label>
+              <input id="ueName" name="name" type="text" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-xs opacity-60 pl-1">Tarif 24 Jam (Rp)</label>
+                <input id="ueRate" name="daily_rate" type="number" min="0" step="5000" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+              </div>
+              <div>
+                <label class="text-xs opacity-60 pl-1">Tarif 12 Jam (Rp)</label>
+                <input id="ueRate12" name="half_day_rate" type="number" min="0" step="5000" placeholder="Otomatis" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+              </div>
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" onclick="document.getElementById('unitModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
+              <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
+            </div>
+          </form>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button>close</button></form>
+      </dialog>
     @endif
 
     {{-- TAB 2: VOUCHER PROMO --}}
@@ -514,6 +573,14 @@
     syncVoucherTypeUI();
     syncBranchBoxState();
     modal.showModal();
+  }
+
+  function openUnitModal(data) {
+    document.getElementById('unitForm').action = data.action;
+    document.getElementById('ueName').value = data.name;
+    document.getElementById('ueRate').value = data.daily_rate;
+    document.getElementById('ueRate12').value = data.half_day_rate || '';
+    document.getElementById('unitModal').showModal();
   }
 
   function openBranchModal(data) {

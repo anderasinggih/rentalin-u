@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['branch_id', 'name', 'daily_rate', 'status'])]
+#[Fillable(['branch_id', 'name', 'daily_rate', 'half_day_rate', 'status'])]
 class Unit extends Model
 {
     public function branch(): BelongsTo
