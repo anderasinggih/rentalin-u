@@ -36,6 +36,12 @@ class AuthController extends Controller
             return back()->withErrors(['email' => 'Email atau password salah.'])->onlyInput('email');
         }
 
+        if (Auth::user()->isAdminToko() && Auth::user()->branch && ! Auth::user()->branch->is_active) {
+            Auth::logout();
+
+            return back()->withErrors(['email' => 'Cabang Anda sedang dinonaktifkan. Hubungi Owner.'])->onlyInput('email');
+        }
+
         $request->session()->regenerate();
         ActivityRecorder::record('auth.login', Auth::user()->name.' masuk ke dashboard', Auth::user()->branch_id);
 
@@ -75,6 +81,38 @@ class AuthController extends Controller
         ActivityRecorder::record('branch.created', "Menambah cabang baru: {$branch->name} ({$branch->code})", $branch->id);
 
         return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Cabang {$branch->name} ditambahkan.");
+    }
+
+    public function updateBranch(Request $request, Branch $branch): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'code' => ['required', 'string', 'max:16', 'unique:branches,code,'.$branch->id],
+        ]);
+
+        $branch->update([
+            'name' => trim($data['name']),
+            'code' => strtoupper(trim($data['code'])),
+        ]);
+
+        ActivityRecorder::record('branch.updated', "Mengubah data cabang {$branch->name} ({$branch->code})", $branch->id);
+
+        return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Cabang {$branch->name} diperbarui.");
+    }
+
+    public function toggleBranch(Branch $branch): RedirectResponse
+    {
+        if ($branch->is_active && Branch::query()->where('is_active', true)->count() <= 1) {
+            return redirect()->route('settings.index', ['tab' => 'cabang'])
+                ->withErrors(['branch' => 'Minimal harus ada 1 cabang aktif.']);
+        }
+
+        $branch->update(['is_active' => ! $branch->is_active]);
+        $state = $branch->is_active ? 'diaktifkan' : 'dinonaktifkan';
+
+        ActivityRecorder::record('branch.toggled', "Cabang {$branch->name} {$state}", $branch->id);
+
+        return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Cabang {$branch->name} {$state}.");
     }
 
     public function destroyBranch(Branch $branch): RedirectResponse

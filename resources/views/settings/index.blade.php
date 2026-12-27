@@ -272,23 +272,34 @@
 
           <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
             @forelse($branches as $br)
+              @php $branchEditPayload = ['action' => route('branches.update', $br), 'name' => $br->name, 'code' => $br->code]; @endphp
               <div class="px-4 py-3 flex items-center justify-between gap-3">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
                     <span class="font-medium text-sm truncate">{{ $br->name }}</span>
                     <span class="badge badge-xs badge-neutral font-semibold">{{ $br->code }}</span>
+                    @unless($br->is_active)
+                      <span class="badge badge-xs badge-error font-semibold">Nonaktif</span>
+                    @endunless
                   </div>
                   <div class="text-xs opacity-55 mt-0.5">
                     {{ $br->units_count ?? 0 }} unit • {{ $br->bookings_count ?? 0 }} pesanan • {{ $br->users_count ?? 0 }} akun
                   </div>
                 </div>
 
+                <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick='openBranchModal(@json($branchEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
+                <form method="POST" action="{{ route('branches.toggle', $br) }}">
+                  @csrf @method('PATCH')
+                  <button type="submit" class="btn btn-xs rounded-full {{ $br->is_active ? 'btn-ghost' : 'btn-success' }}">{{ $br->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                </form>
                 @if($branches->count() > 1)
                   <form method="POST" action="{{ route('branches.destroy', $br) }}" onsubmit="return confirm('Hapus cabang {{ $br->name }} beserta unit, pesanan, catatan keuangan, dan akun admin cabangnya?')">
                     @csrf @method('DELETE')
                     <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
                   </form>
                 @endif
+                </div>
               </div>
             @empty
               <div class="px-4 py-6 text-center text-xs opacity-50">Belum ada cabang.</div>
@@ -379,6 +390,33 @@
           </div>
         </div>
       </div>
+    @endif
+
+    @if($tab === 'cabang' && $isOwner)
+      <dialog id="branchModal" class="modal modal-bottom sm:modal-middle">
+        <div class="modal-box max-w-sm bg-base-200 border border-base-300 p-5 rounded-3xl">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-base">Edit Cabang</h3>
+            <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+          </div>
+          <form id="branchForm" method="POST" action="" class="space-y-3">
+            @csrf @method('PUT')
+            <div>
+              <label class="text-xs opacity-60 pl-1">Nama Cabang</label>
+              <input id="bcName" name="name" type="text" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+            <div>
+              <label class="text-xs opacity-60 pl-1">Kode</label>
+              <input id="bcCode" name="code" type="text" required maxlength="16" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5 uppercase" />
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" onclick="document.getElementById('branchModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
+              <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
+            </div>
+          </form>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button>close</button></form>
+      </dialog>
     @endif
 
     {{-- TAB 4: QRIS PER CABANG (OWNER ONLY) --}}
@@ -476,6 +514,13 @@
     syncVoucherTypeUI();
     syncBranchBoxState();
     modal.showModal();
+  }
+
+  function openBranchModal(data) {
+    document.getElementById('branchForm').action = data.action;
+    document.getElementById('bcName').value = data.name;
+    document.getElementById('bcCode').value = data.code;
+    document.getElementById('branchModal').showModal();
   }
 
   function syncVoucherTypeUI() {

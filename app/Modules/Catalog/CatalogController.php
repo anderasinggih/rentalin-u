@@ -28,6 +28,10 @@ class CatalogController extends Controller
         ]);
 
         $branchId = BranchContext::resolveWriteBranchId(isset($data['branch_id']) ? (int) $data['branch_id'] : null);
+        if (! Branch::query()->whereKey($branchId)->where('is_active', true)->exists()) {
+            return redirect()->route('settings.index', ['tab' => 'unit'])->withErrors(['branch_id' => 'Cabang sedang dinonaktifkan.']);
+        }
+
         $unit = Unit::create([
             'branch_id' => $branchId,
             'name' => trim($data['name']),

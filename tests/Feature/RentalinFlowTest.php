@@ -91,6 +91,22 @@ class RentalinFlowTest extends TestCase
         $this->actingAs($adminPwt)->delete(route('branches.destroy', $solo))->assertForbidden();
         $this->actingAs($adminPwt)->delete(route('users.destroy', $adminPwt))->assertForbidden();
 
+        // Owner bisa edit & nonaktifkan cabang; admin toko dilarang
+        $this->actingAs($adminPwt)->put(route('branches.update', $solo), ['name' => 'X', 'code' => 'X'])->assertForbidden();
+        $this->actingAs($owner)->put(route('branches.update', $solo), ['name' => 'Solo Baru', 'code' => 'slb'])->assertRedirect();
+        $this->assertDatabaseHas('branches', ['id' => $solo->id, 'name' => 'Solo Baru', 'code' => 'SLB']);
+        $this->actingAs($owner)->put(route('branches.update', $solo), ['name' => 'Solo', 'code' => 'PWT'])->assertSessionHasErrors('code');
+
+        $this->actingAs($owner)->patch(route('branches.toggle', $pwt))->assertRedirect();
+        $this->assertFalse($pwt->fresh()->is_active);
+        // Admin cabang nonaktif otomatis ditolak masuk
+        $this->post(route('logout'));
+        $this->post(route('login.attempt'), ['email' => 'pwt@rentalin.test', 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->actingAs(User::find($adminPwt->id))->get(route('bookings.index'))->assertRedirect(route('login'));
+        $this->actingAs($owner)->patch(route('branches.toggle', $pwt))->assertRedirect();
+        $this->assertTrue($pwt->fresh()->is_active);
+
         // Owner tidak bisa menghapus akunnya sendiri
         $this->actingAs($owner)->delete(route('users.destroy', $owner))->assertSessionHasErrors('user');
 

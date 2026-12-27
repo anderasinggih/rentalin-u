@@ -70,7 +70,7 @@ class BookingController extends Controller
         )->count();
 
         $allReadyUnits = BranchContext::applyScope(
-            Unit::query()->where('status', 'ready')->orderBy('name')
+            Unit::query()->where('status', 'ready')->whereHas('branch', fn ($q) => $q->where('is_active', true))->orderBy('name')
         )->get();
 
         $vouchers = Voucher::query()
@@ -113,7 +113,7 @@ class BookingController extends Controller
                 'daily_rate' => $u->daily_rate,
             ])->values(),
             'vouchersJson' => $vouchers->values(),
-            'branches' => Branch::query()->orderBy('name')->get(),
+            'branches' => Branch::query()->where('is_active', true)->orderBy('name')->get(),
             'activeBranchId' => BranchContext::activeBranchId(),
         ]);
     }
@@ -137,6 +137,10 @@ class BookingController extends Controller
 
         if ($user->isAdminToko() && $unit->branch_id !== $user->branch_id) {
             abort(403, 'Unit bukan milik cabang Anda.');
+        }
+
+        if ($unit->branch && ! $unit->branch->is_active) {
+            return back()->withErrors(['unit_id' => 'Cabang unit ini sedang dinonaktifkan.'])->withInput();
         }
 
         $pickupAt = Carbon::parse($data['pickup_at']);

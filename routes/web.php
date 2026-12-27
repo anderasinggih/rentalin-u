@@ -18,7 +18,7 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'branch.active'])->group(function () {
     Route::get('/', fn () => redirect()->route('bookings.index'));
 
     // Menu 1: Pesanan & Kalender
@@ -61,6 +61,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware('owner')->group(function () {
         Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('owner.switch-branch');
         Route::post('/branches', [AuthController::class, 'storeBranch'])->name('branches.store');
+        Route::put('/branches/{branch}', [AuthController::class, 'updateBranch'])->name('branches.update');
+        Route::patch('/branches/{branch}/toggle', [AuthController::class, 'toggleBranch'])->name('branches.toggle');
         Route::delete('/branches/{branch}', [AuthController::class, 'destroyBranch'])->name('branches.destroy');
         Route::post('/users', [AuthController::class, 'storeUser'])->name('users.store');
         Route::delete('/users/{user}', [AuthController::class, 'destroyUser'])->name('users.destroy');
