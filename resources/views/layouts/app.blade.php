@@ -18,7 +18,7 @@
 
   <!-- TOP HEADER (Minimal di Mobile anti-overflow, Lengkap di Desktop) -->
   <header class="sticky top-0 z-30 bg-base-100 border-b border-base-300 no-print">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
       <!-- Left: Brand (+ Branch subtitle on mobile, Nav links on desktop) -->
       <div class="flex items-center gap-4 min-w-0">
         <a href="{{ route('bookings.index') }}" class="leading-tight min-w-0">
@@ -33,32 +33,28 @@
         </a>
 
         <nav class="hidden md:flex items-center gap-1">
-          <a href="{{ route('bookings.index') }}" class="btn btn-sm rounded-full whitespace-nowrap {{ request()->routeIs('bookings.*') ? 'btn-primary' : 'btn-ghost' }}">Pesanan</a>
-          <a href="{{ route('catalog.index') }}" class="btn btn-sm rounded-full whitespace-nowrap {{ request()->routeIs('catalog.*') ? 'btn-primary' : 'btn-ghost' }}">Unit &amp; Voucher</a>
-          <a href="{{ route('finance.index') }}" class="btn btn-sm rounded-full whitespace-nowrap {{ request()->routeIs('finance.*') ? 'btn-primary' : 'btn-ghost' }}">Keuangan</a>
-          <a href="{{ route('recap.index') }}" class="btn btn-sm rounded-full whitespace-nowrap {{ request()->routeIs('recap.*') ? 'btn-primary' : 'btn-ghost' }}">Rekap</a>
-          <a href="{{ route('activity.index') }}" class="btn btn-sm rounded-full whitespace-nowrap {{ request()->routeIs('activity.*') ? 'btn-primary' : 'btn-ghost' }}">Aktivitas</a>
+          <a href="{{ route('bookings.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('bookings.*') ? 'btn-primary' : 'btn-ghost' }}">Pesanan</a>
+          <a href="{{ route('finance.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('finance.*') ? 'btn-primary' : 'btn-ghost' }}">Keuangan</a>
+          <a href="{{ route('recap.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('recap.*') ? 'btn-primary' : 'btn-ghost' }}">Rekap</a>
+          <a href="{{ route('activity.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('activity.*') ? 'btn-primary' : 'btn-ghost' }}">Aktivitas</a>
+          <a href="{{ route('settings.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('settings.*', 'catalog.*') ? 'btn-primary' : 'btn-ghost' }}">Pengaturan</a>
         </nav>
       </div>
 
       <!-- Right Controls -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- Desktop-only Branch Switcher & Cabang/Akun -->
+        <!-- Desktop-only Branch Switcher -->
         <div class="hidden md:flex items-center gap-1.5">
           @if(auth()->user()->isOwner())
             <form method="POST" action="{{ route('owner.switch-branch') }}">
               @csrf
-              <select name="branch_id" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full font-medium w-36">
+              <select name="branch_id" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full font-medium w-40">
                 <option value="all" {{ $navActiveBranchId === null ? 'selected' : '' }}>Semua Cabang</option>
                 @foreach($navBranches as $br)
                   <option value="{{ $br->id }}" {{ $navActiveBranchId === $br->id ? 'selected' : '' }}>{{ $br->name }}</option>
                 @endforeach
               </select>
             </form>
-
-            <button onclick="document.getElementById('accountModal').showModal()" class="btn btn-sm btn-ghost rounded-full hidden lg:inline-flex whitespace-nowrap">
-              Cabang &amp; Akun
-            </button>
           @else
             <span class="badge badge-sm badge-neutral font-medium">
               {{ auth()->user()->branch?->name ?? '-' }}
@@ -96,22 +92,19 @@
         </button>
 
         <!-- Desktop-only Theme & Logout -->
-        <button id="themeToggleBtn" onclick="RentalinTheme.toggle()" class="btn btn-sm btn-ghost rounded-full whitespace-nowrap hidden md:inline-flex">
+        <button id="themeToggleBtn" onclick="RentalinTheme.toggle()" class="btn btn-sm btn-ghost rounded-full hidden md:inline-flex">
           Terang
         </button>
 
-        @if(auth()->user()->isOwner())
-          <a href="{{ route('settings.index') }}" class="btn btn-sm btn-ghost rounded-full whitespace-nowrap hidden md:inline-flex">Pengaturan</a>
-        @endif
         <form method="POST" action="{{ route('logout') }}" class="hidden md:block">
           @csrf
-          <button type="submit" class="btn btn-sm btn-ghost rounded-full whitespace-nowrap opacity-70 hover:opacity-100">Keluar</button>
+          <button type="submit" class="btn btn-sm btn-ghost rounded-full opacity-70 hover:opacity-100">Keluar</button>
         </form>
       </div>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
     @if(session('status'))
       <div class="bg-base-200 border border-base-300 rounded-2xl px-4 py-2.5 text-sm font-medium no-print">
         {{ session('status') }}
@@ -138,10 +131,10 @@
       @php
         $tabs = [
           ['route' => 'bookings.index', 'match' => 'bookings.*', 'label' => 'Pesanan'],
-          ['route' => 'catalog.index', 'match' => 'catalog.*', 'label' => 'Unit'],
           ['route' => 'finance.index', 'match' => 'finance.*', 'label' => 'Kas'],
           ['route' => 'recap.index', 'match' => 'recap.*', 'label' => 'Rekap'],
           ['route' => 'activity.index', 'match' => 'activity.*', 'label' => 'Aktivitas'],
+          ['route' => 'settings.index', 'match' => 'settings.*', 'label' => 'Pengaturan'],
         ];
       @endphp
       @foreach($tabs as $t)
@@ -181,16 +174,6 @@
             </select>
           </form>
         </div>
-
-        <a href="{{ route('settings.index') }}" class="btn btn-sm btn-secondary rounded-xl w-full justify-between">
-          <span>Pengaturan QRIS</span>
-          <span class="opacity-60 text-xs">Buka</span>
-        </a>
-
-        <button type="button" onclick="document.getElementById('mobileMenuModal').close(); document.getElementById('accountModal').showModal();" class="btn btn-sm btn-secondary rounded-xl w-full justify-between">
-          <span>Kelola Cabang &amp; Akun</span>
-          <span class="opacity-60 text-xs">Buka</span>
-        </button>
       @endif
 
       <div class="grid grid-cols-2 gap-2 pt-2 border-t border-base-300">
@@ -205,72 +188,6 @@
     </div>
     <form method="dialog" class="modal-backdrop"><button>close</button></form>
   </dialog>
-
-  @if(auth()->user()->isOwner())
-    <!-- MODAL OWNER: CABANG & AKUN -->
-    <dialog id="accountModal" class="modal modal-bottom sm:modal-middle no-print">
-      <div class="modal-box max-w-lg bg-base-200 border border-base-300 p-5 rounded-3xl space-y-5">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">Cabang &amp; Akun</h3>
-          <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
-        </div>
-
-        <div class="space-y-2.5">
-          <div class="text-xs opacity-60">Daftar Cabang</div>
-          <div class="flex flex-wrap gap-1.5">
-            @foreach($navBranches as $br)
-              <span class="badge badge-sm badge-neutral">{{ $br->name }} ({{ $br->code }})</span>
-            @endforeach
-          </div>
-          <form method="POST" action="{{ route('branches.store') }}" class="flex gap-2 pt-1">
-            @csrf
-            <input name="name" type="text" required placeholder="Nama cabang baru" class="input input-sm bg-base-100 border border-base-300 rounded-full flex-1 w-auto min-w-0 px-4" />
-            <input name="code" type="text" required maxlength="16" placeholder="Kode" class="input input-sm bg-base-100 border border-base-300 rounded-full w-24 uppercase px-3" />
-            <button type="submit" class="btn btn-sm btn-primary rounded-full px-4">Tambah</button>
-          </form>
-        </div>
-
-        <div class="space-y-2.5 pt-4 border-t border-base-300">
-          <div class="text-xs opacity-60">Daftar Akun</div>
-          <div class="divide-y divide-base-300 max-h-44 overflow-y-auto">
-            @foreach($navUsers as $u)
-              <div class="py-2 flex items-center justify-between text-xs sm:text-sm">
-                <div>
-                  <span class="font-medium">{{ $u->name }}</span>
-                  <span class="opacity-50 ml-1">{{ $u->email }}</span>
-                </div>
-                <span class="text-xs opacity-70">{{ $u->isOwner() ? 'Owner' : ($u->branch?->name ?? '-') }}</span>
-              </div>
-            @endforeach
-          </div>
-
-          <form method="POST" action="{{ route('users.store') }}" class="space-y-2 pt-2">
-            @csrf
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input name="name" type="text" required placeholder="Nama akun" class="input input-sm bg-base-100 border border-base-300 rounded-full w-full px-4" />
-              <input name="email" type="email" required placeholder="Email login" class="input input-sm bg-base-100 border border-base-300 rounded-full w-full px-4" />
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input name="password" type="password" required minlength="6" placeholder="Password" class="input input-sm bg-base-100 border border-base-300 rounded-full w-full px-4" />
-              <select name="role" onchange="document.getElementById('newUserBranchSel').disabled = this.value === 'owner'" class="select select-sm bg-base-100 border border-base-300 rounded-full w-full">
-                <option value="admin_toko">Admin Toko</option>
-                <option value="owner">Owner</option>
-              </select>
-              <select id="newUserBranchSel" name="branch_id" class="select select-sm bg-base-100 border border-base-300 rounded-full w-full">
-                @foreach($navBranches as $br)
-                  <option value="{{ $br->id }}">{{ $br->name }}</option>
-                @endforeach
-              </select>
-            </div>
-            <div class="flex justify-end">
-              <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Buat Akun</button>
-            </div>
-          </form>
-        </div>
-      </div>
-      <form method="dialog" class="modal-backdrop"><button>close</button></form>
-    </dialog>
-  @endif
 
   <script>
     // PWA Service Worker Registration

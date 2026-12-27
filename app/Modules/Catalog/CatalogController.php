@@ -11,31 +11,12 @@ use App\Models\Voucher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
 
 class CatalogController extends Controller
 {
-    public function index(): View
+    public function index(): RedirectResponse
     {
-        $activeBranchId = BranchContext::activeBranchId();
-        $units = BranchContext::applyScope(
-            Unit::query()->with(['branch', 'bookings' => fn ($q) => $q->where('status', 'active')])->orderBy('branch_id')->orderBy('name')
-        )->get();
-
-        $vouchersQuery = Voucher::query()->with('branches:id,name,code')->orderByDesc('id');
-        if ($activeBranchId !== null) {
-            $vouchersQuery->where(function ($q) use ($activeBranchId) {
-                $q->where('apply_all_branches', true)
-                    ->orWhereHas('branches', fn ($bq) => $bq->where('branches.id', $activeBranchId));
-            });
-        }
-
-        return view('catalog.index', [
-            'units' => $units,
-            'vouchers' => $vouchersQuery->get(),
-            'branches' => Branch::query()->orderBy('name')->get(),
-            'activeBranchId' => $activeBranchId,
-        ]);
+        return redirect()->route('settings.index', ['tab' => 'unit']);
     }
 
     public function storeUnit(Request $request): RedirectResponse
@@ -56,7 +37,7 @@ class CatalogController extends Controller
 
         ActivityRecorder::record('unit.created', "Menambah unit {$unit->name} (Rp ".number_format($unit->daily_rate, 0, ',', '.').'/24j)', $branchId);
 
-        return back()->with('status', "Unit {$unit->name} ditambahkan.");
+        return redirect()->route('settings.index', ['tab' => 'unit'])->with('status', "Unit {$unit->name} ditambahkan.");
     }
 
     public function toggleUnitStatus(Unit $unit): RedirectResponse
@@ -71,7 +52,7 @@ class CatalogController extends Controller
 
         ActivityRecorder::record('unit.status', "Mengubah status unit {$unit->name} menjadi {$next}", $unit->branch_id);
 
-        return back()->with('status', "Status {$unit->name} diubah ke {$next}.");
+        return redirect()->route('settings.index', ['tab' => 'unit'])->with('status', "Status {$unit->name} diubah ke {$next}.");
     }
 
     public function destroyUnit(Unit $unit): RedirectResponse
@@ -82,7 +63,7 @@ class CatalogController extends Controller
         }
 
         if ($unit->bookings()->exists()) {
-            return back()->withErrors(['unit' => 'Unit memiliki riwayat pesanan, tidak bisa dihapus. Gunakan status Maintenance.']);
+            return redirect()->route('settings.index', ['tab' => 'unit'])->withErrors(['unit' => 'Unit memiliki riwayat pesanan, tidak bisa dihapus. Gunakan status Maintenance.']);
         }
 
         $name = $unit->name;
@@ -91,7 +72,7 @@ class CatalogController extends Controller
 
         ActivityRecorder::record('unit.deleted', "Menghapus unit {$name}", $branchId);
 
-        return back()->with('status', "Unit {$name} dihapus.");
+        return redirect()->route('settings.index', ['tab' => 'unit'])->with('status', "Unit {$name} dihapus.");
     }
 
     public function storeVoucher(Request $request): RedirectResponse
@@ -143,7 +124,7 @@ class CatalogController extends Controller
             $applyAll ? null : ($branchIds[0] ?? null)
         );
 
-        return back()->with('status', "Voucher {$voucher->code} dibuat.");
+        return redirect()->route('settings.index', ['tab' => 'voucher'])->with('status', "Voucher {$voucher->code} dibuat.");
     }
 
     public function updateVoucher(Request $request, Voucher $voucher): RedirectResponse
@@ -196,7 +177,7 @@ class CatalogController extends Controller
             $applyAll ? null : ($branchIds[0] ?? null)
         );
 
-        return back()->with('status', "Voucher {$voucher->code} diperbarui.");
+        return redirect()->route('settings.index', ['tab' => 'voucher'])->with('status', "Voucher {$voucher->code} diperbarui.");
     }
 
     public function toggleVoucher(Voucher $voucher): RedirectResponse
@@ -211,7 +192,7 @@ class CatalogController extends Controller
 
         ActivityRecorder::record('voucher.toggled', "Voucher {$voucher->code} {$state}", $user->branch_id);
 
-        return back()->with('status', "Voucher {$voucher->code} {$state}.");
+        return redirect()->route('settings.index', ['tab' => 'voucher'])->with('status', "Voucher {$voucher->code} {$state}.");
     }
 
     public function destroyVoucher(Voucher $voucher): RedirectResponse
@@ -226,6 +207,6 @@ class CatalogController extends Controller
 
         ActivityRecorder::record('voucher.deleted', "Menghapus voucher {$code}", $user->branch_id);
 
-        return back()->with('status', "Voucher {$code} dihapus.");
+        return redirect()->route('settings.index', ['tab' => 'voucher'])->with('status', "Voucher {$code} dihapus.");
     }
 }

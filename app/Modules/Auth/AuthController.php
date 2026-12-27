@@ -71,7 +71,7 @@ class AuthController extends Controller
 
         ActivityRecorder::record('branch.created', "Menambah cabang baru: {$branch->name} ({$branch->code})", $branch->id);
 
-        return back()->with('status', "Cabang {$branch->name} ditambahkan.");
+        return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Cabang {$branch->name} ditambahkan.");
     }
 
     public function storeUser(Request $request): RedirectResponse
@@ -86,7 +86,7 @@ class AuthController extends Controller
 
         $branchId = $data['role'] === 'owner' ? null : (int) $data['branch_id'];
         if ($data['role'] === 'admin_toko' && ! $branchId) {
-            return back()->withErrors(['branch_id' => 'Admin Toko wajib terasosiasi ke cabang.']);
+            return redirect()->route('settings.index', ['tab' => 'cabang'])->withErrors(['branch_id' => 'Admin Toko wajib terasosiasi ke cabang.']);
         }
 
         $user = User::create([
@@ -100,6 +100,6 @@ class AuthController extends Controller
         $branchName = $user->branch?->name ?? 'Semua Cabang';
         ActivityRecorder::record('user.created', "Membuat akun {$user->name} ({$user->role} - {$branchName})", $branchId);
 
-        return back()->with('status', "Akun {$user->name} berhasil dibuat.");
+        return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} berhasil dibuat.");
     }
 }

@@ -44,10 +44,10 @@
 
     <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
       <div class="overflow-x-auto cal-scroll">
-        <div class="min-w-[840px]">
+        <div class="min-w-[920px]">
           <!-- Header Tanggal -->
           <div class="flex bg-base-100 border-b border-base-300 text-xs font-semibold">
-            <div class="w-48 shrink-0 px-3.5 py-2.5 border-r border-base-300">Unit</div>
+            <div class="w-56 sm:w-64 shrink-0 px-3.5 py-2.5 border-r border-base-300">Unit</div>
             <div class="flex-1 grid grid-cols-7">
               @foreach($days as $day)
                 <div class="px-2 py-2.5 text-center border-r border-base-300 last:border-r-0 {{ $day->isToday() ? 'bg-primary text-primary-content' : 'opacity-75' }}">
@@ -61,7 +61,7 @@
           @forelse($units as $unit)
             @if($unit->status === 'maintenance')
               <div class="flex border-b border-base-300 last:border-b-0 min-h-[48px]">
-                <div class="w-48 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-1">
+                <div class="w-56 sm:w-64 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-2">
                   <span class="truncate" title="{{ $unit->name }}">{{ $unit->name }}</span>
                   @if($activeBranchId === null && $unit->branch)
                     <span class="text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
@@ -108,7 +108,7 @@
               @endphp
 
               <div class="flex border-b border-base-300 last:border-b-0" style="min-height: {{ $rowHeight }}px;">
-                <div class="w-48 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-1">
+                <div class="w-56 sm:w-64 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-2">
                   <span class="truncate" title="{{ $unit->name }}">{{ $unit->name }}</span>
                   @if($activeBranchId === null && $unit->branch)
                     <span class="text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
@@ -183,14 +183,13 @@
 
     <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
       <div class="overflow-x-auto">
-        <table class="table table-sm">
+        <table class="table table-sm w-full">
           <thead class="bg-base-100 border-b border-base-300 text-xs opacity-70">
             <tr>
-              <th>Nama</th>
-              <th>Unit</th>
+              <th class="min-w-[200px] w-[22%]">Nama</th>
+              <th class="min-w-[190px] w-[21%]">Unit</th>
               <th>Pengambilan</th>
               <th>Pengembalian</th>
-              <th>Voucher</th>
               <th class="text-right">Total</th>
               <th>Status</th>
               <th class="text-right"></th>
@@ -199,35 +198,30 @@
           <tbody class="divide-y divide-base-300">
             @forelse($bookings as $b)
               <tr>
-                <td class="min-w-[140px]">
+                <td class="min-w-[200px] whitespace-nowrap">
                   <div class="font-semibold text-sm">{{ $b->customer_name }}</div>
                   @if($b->customer_phone)
-                    <div class="text-xs opacity-55 whitespace-nowrap">{{ $b->customer_phone }}</div>
+                    <div class="text-xs opacity-55">{{ $b->customer_phone }}</div>
                   @endif
                 </td>
-                <td class="text-sm whitespace-nowrap">
-                  {{ $b->unit?->name ?? '-' }}
+                <td class="min-w-[190px] whitespace-nowrap">
+                  <div class="text-sm font-medium">{{ $b->unit?->name ?? '-' }}</div>
                   @if($activeBranchId === null && $b->branch)
-                    <span class="text-xs opacity-50 ml-1">({{ $b->branch->name }})</span>
+                    <div class="text-xs opacity-50">{{ $b->branch->name }}</div>
                   @endif
                 </td>
                 <td class="text-xs sm:text-sm whitespace-nowrap">{{ $b->pickup_at->format('d M, H:i') }}</td>
                 <td class="text-xs sm:text-sm whitespace-nowrap">{{ $b->return_at->format('d M, H:i') }}</td>
-                <td class="text-xs whitespace-nowrap">
-                  @if($b->voucher)
-                    <span class="badge badge-xs badge-neutral font-semibold">{{ $b->voucher->code }}</span>
-                  @else
-                    -
-                  @endif
-                </td>
                 <td class="text-right whitespace-nowrap">
                   <div class="text-sm font-bold">Rp {{ number_format($b->total_amount, 0, ',', '.') }}</div>
-                  @if($b->discount_amount > 0)
-                    <div class="text-[11px] text-success">Hemat Rp {{ number_format($b->discount_amount, 0, ',', '.') }}</div>
+                  @if($b->voucher || $b->discount_amount > 0)
+                    <div class="text-[11px] text-success">
+                      {{ $b->voucher ? $b->voucher->code.' • ' : '' }}-Rp {{ number_format($b->discount_amount, 0, ',', '.') }}
+                    </div>
                   @endif
                 </td>
                 <td class="whitespace-nowrap">
-                  <div class="flex flex-col items-start gap-1">
+                  <div class="inline-flex items-center gap-1.5">
                     @if($b->status === 'booked')
                       <span class="badge badge-xs badge-warning font-semibold">Booking</span>
                     @elseif($b->status === 'active')
@@ -283,7 +277,7 @@
               </tr>
             @empty
               <tr>
-                <td colspan="8" class="text-center py-8 text-xs opacity-50">Tidak ada pesanan.</td>
+                <td colspan="7" class="text-center py-8 text-xs opacity-50">Tidak ada pesanan.</td>
               </tr>
             @endforelse
           </tbody>
@@ -391,7 +385,7 @@
             <div class="text-warning font-medium">
               QRIS statis belum diatur Owner.
               @if(auth()->user()->isOwner())
-                <a href="{{ route('settings.index') }}" class="underline">Atur sekarang</a>
+                <a href="{{ route('settings.index', ['tab' => 'qris']) }}" class="underline">Atur sekarang</a>
               @endif
             </div>
           @endunless

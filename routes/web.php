@@ -51,6 +51,9 @@ Route::middleware('auth')->group(function () {
     // Menu 5: Aktivitas
     Route::get('/aktivitas', [ActivityController::class, 'index'])->name('activity.index');
 
+    // Menu Pengaturan (Unit, Voucher Promo, serta khusus Owner: Cabang/Akun & QRIS)
+    Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
+
     // In-Web Notification Endpoint
     Route::get('/notifications/due', [NotificationController::class, 'due'])->name('notifications.due');
 
@@ -64,8 +67,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/pesanan/{booking}/bayar/acc', [BookingController::class, 'approvePayment'])->name('bookings.pay.approve');
         Route::post('/pesanan/{booking}/bayar/tolak', [BookingController::class, 'rejectPayment'])->name('bookings.pay.reject');
 
-        // Pengaturan QRIS statis (hanya Owner)
-        Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
+        // Simpan / hapus QRIS statis (hanya Owner)
         Route::post('/pengaturan/qris', [SettingsController::class, 'saveQris'])->name('settings.qris');
         Route::delete('/pengaturan/qris', [SettingsController::class, 'deleteQris'])->name('settings.qris.destroy');
     });

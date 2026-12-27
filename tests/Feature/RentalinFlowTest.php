@@ -174,7 +174,14 @@ class RentalinFlowTest extends TestCase
         $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
         $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
 
-        $this->actingAs($adminPwt)->get(route('settings.index'))->assertForbidden();
+        // Admin Toko boleh membuka tab Unit & Voucher di Pengaturan, tetapi dilarang mengakses QRIS & Cabang/Akun
+        $this->actingAs($adminPwt)->get(route('settings.index'))
+            ->assertOk()
+            ->assertSee('iPhone 13 Pink #1')
+            ->assertDontSee('Cabang & Akun')
+            ->assertDontSee('QRIS Pembayaran');
+        $this->actingAs($adminPwt)->get(route('settings.index', ['tab' => 'qris']))->assertForbidden();
+        $this->actingAs($adminPwt)->get(route('settings.index', ['tab' => 'cabang']))->assertForbidden();
         $this->actingAs($adminPwt)->post(route('settings.qris'), ['qris_payload' => $this->staticQris()])->assertForbidden();
 
         $this->actingAs($owner)->post(route('settings.qris'), ['qris_payload' => 'sembarang'])
@@ -184,7 +191,8 @@ class RentalinFlowTest extends TestCase
         $this->actingAs($owner)->post(route('settings.qris'), ['qris_payload' => $this->staticQris()])->assertRedirect();
         $this->assertSame($this->staticQris(), Setting::get('qris_static'));
 
-        $this->actingAs($owner)->get(route('settings.index'))->assertOk()->assertSee('TOKO RENTALIN');
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'qris']))->assertOk()->assertSee('TOKO RENTALIN');
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'cabang']))->assertOk()->assertSee('Purwokerto');
 
         $this->actingAs($owner)->delete(route('settings.qris.destroy'))->assertRedirect();
         $this->assertNull(Setting::get('qris_static'));

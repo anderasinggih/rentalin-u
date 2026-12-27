@@ -27,7 +27,6 @@ class AppServiceProvider extends ServiceProvider
             $user = Auth::user();
             $view->with([
                 'navBranches' => $user?->isOwner() ? Branch::query()->orderBy('name')->get() : collect(),
-                'navUsers' => $user?->isOwner() ? User::query()->with('branch')->orderBy('role')->orderBy('name')->get() : collect(),
                 'navActiveBranchId' => BranchContext::activeBranchId($user),
             ]);
         });

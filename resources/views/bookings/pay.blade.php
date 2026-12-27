@@ -36,7 +36,7 @@
       <div class="bg-error text-error-content rounded-2xl px-4 py-3 text-sm">
         QRIS statis belum diatur, QR pembayaran belum bisa dibuat.
         @if($isOwner)
-          <a href="{{ route('settings.index') }}" class="underline font-semibold">Atur QRIS sekarang</a>
+          <a href="{{ route('settings.index', ['tab' => 'qris']) }}" class="underline font-semibold">Atur QRIS sekarang</a>
         @else
           Minta Owner mengunggah QRIS di menu Pengaturan.
         @endif
