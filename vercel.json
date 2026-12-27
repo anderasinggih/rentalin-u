@@ -27,6 +27,8 @@
     "VIEW_COMPILED_PATH": "/tmp/views",
     "CACHE_STORE": "array",
     "LOG_CHANNEL": "stderr",
-    "SESSION_DRIVER": "cookie"
+    "SESSION_DRIVER": "cookie",
+    "SESSION_LIFETIME": "43200",
+    "SESSION_EXPIRE_ON_CLOSE": "false"
   }
 }

@@ -35,7 +35,7 @@
       </div>
       <label class="flex items-center gap-2 text-xs cursor-pointer">
         <input type="checkbox" name="remember" checked class="checkbox checkbox-xs checkbox-primary" />
-        <span>Ingat saya</span>
+        <span>Ingat saya selama 30 hari</span>
       </label>
       <button type="submit" class="btn btn-sm btn-primary rounded-full w-full">Masuk</button>
     </form>

@@ -36,10 +36,17 @@ class RentalinFlowTest extends TestCase
 
     public function test_login_and_logout_flow(): void
     {
-        $this->post(route('login.attempt'), [
+        $this->assertSame(43200, config('session.lifetime'));
+        $this->assertSame(43200, config('auth.guards.web.remember'));
+
+        $response = $this->post(route('login.attempt'), [
             'email' => 'owner@rentalin.test',
             'password' => 'password',
-        ])->assertRedirect(route('bookings.index'));
+            'remember' => 'on',
+        ]);
+
+        $response->assertRedirect(route('bookings.index'));
+        $response->assertCookie(auth('web')->getRecallerName());
 
         $this->assertAuthenticated();
 
