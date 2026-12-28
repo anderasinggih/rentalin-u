@@ -66,29 +66,10 @@
           @endif
         </div>
 
-        <!-- In-Web Notification Dropdown (Compact on mobile & desktop, strictly single-line) -->
-        <div class="dropdown dropdown-end shrink-0">
-          <button type="button" tabindex="0" id="notifTriggerBtn" class="btn btn-xs sm:btn-sm btn-secondary rounded-full inline-flex items-center justify-center whitespace-nowrap flex-nowrap w-max min-w-max shrink-0 px-3 leading-none">
-            <span id="notifTriggerLabel" class="inline-block whitespace-nowrap leading-none">Notif (0)</span>
-          </button>
-          <div tabindex="0" class="dropdown-content bg-base-200 z-40 mt-2 w-[calc(100vw-2rem)] max-w-sm rounded-2xl p-4 border border-base-300">
-            <div class="flex items-center justify-between gap-2 pb-3 border-b border-base-300">
-              <span class="text-sm font-bold whitespace-nowrap">Pengingat &amp; Alarm</span>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <select id="leadTimeSelect" onchange="RentalinNotif.fetchDue()" class="select select-xs bg-base-100 border border-base-300 rounded-full w-24">
-                  <option value="30">30 mnt</option>
-                  <option value="60" selected>1 jam</option>
-                  <option value="180">3 jam</option>
-                </select>
-                <button id="alarmMuteBtn" onclick="RentalinNotif.toggleMute()" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Suara On</button>
-                <button onclick="RentalinNotif.playAlarm(true)" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Tes</button>
-              </div>
-            </div>
-            <div id="notifDropdownList" class="divide-y divide-base-300 max-h-72 overflow-y-auto">
-              <div class="py-4 text-center text-xs opacity-60">Memuat pengingat...</div>
-            </div>
-          </div>
-        </div>
+        <!-- In-Web Notification Modal Trigger (Compact on mobile & desktop, strictly single-line) -->
+        <button type="button" id="notifTriggerBtn" onclick="document.getElementById('notifModal').showModal()" class="btn btn-xs sm:btn-sm btn-secondary rounded-full inline-flex items-center justify-center whitespace-nowrap flex-nowrap w-max min-w-max shrink-0 px-3 leading-none">
+          <span id="notifTriggerLabel" class="inline-block whitespace-nowrap leading-none">Notif (0)</span>
+        </button>
 
         <!-- Mobile-only Menu Trigger (Opens clean iOS bottom sheet) -->
         <button onclick="document.getElementById('mobileMenuModal').showModal()" class="btn btn-xs btn-ghost border border-base-300 rounded-full md:hidden whitespace-nowrap px-3">
@@ -151,6 +132,38 @@
       @endforeach
     </div>
   </nav>
+
+  <!-- MODAL PENGINGAT & ALARM (Native dialog agar select durasi tidak pernah menutup modal) -->
+  <dialog id="notifModal" class="modal modal-bottom sm:modal-middle no-print">
+    <div class="modal-box max-w-md bg-base-200 border border-base-300 rounded-t-3xl sm:rounded-3xl p-5 space-y-3">
+      <div class="w-10 h-1 bg-base-300 rounded-full mx-auto -mt-1 sm:hidden"></div>
+
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-base font-bold">Pengingat &amp; Alarm</span>
+        <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-base-300">
+        <div class="flex items-center gap-2">
+          <label for="leadTimeSelect" class="text-xs opacity-65">Rentang:</label>
+          <select id="leadTimeSelect" onchange="RentalinNotif.setLead(this.value)" class="select select-xs bg-base-100 border border-base-300 rounded-full w-24">
+            <option value="30">30 mnt</option>
+            <option value="60">1 jam</option>
+            <option value="180">3 jam</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="alarmMuteBtn" type="button" onclick="RentalinNotif.toggleMute()" class="btn btn-xs btn-secondary rounded-full">Suara On</button>
+          <button type="button" onclick="RentalinNotif.playAlarm(true)" class="btn btn-xs btn-ghost rounded-full">Tes</button>
+        </div>
+      </div>
+
+      <div id="notifDropdownList" class="divide-y divide-base-300 max-h-80 overflow-y-auto">
+        <div class="py-4 text-center text-xs opacity-60">Memuat pengingat...</div>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
 
   <!-- MOBILE iOS BOTTOM SHEET MENU (Branch Switcher, Akun, Tema, Keluar) -->
   <dialog id="mobileMenuModal" class="modal modal-bottom md:hidden no-print">
@@ -227,7 +240,14 @@
       items: [],
       dismissed: new Set(),
       muted: localStorage.getItem('rentalin_alarm_muted') === '1',
+      lead: localStorage.getItem('rentalin_notif_lead') || '60',
       csrf: document.querySelector('meta[name="csrf-token"]')?.content || '',
+
+      setLead(val) {
+        this.lead = ['30', '60', '180'].includes(String(val)) ? String(val) : '60';
+        localStorage.setItem('rentalin_notif_lead', this.lead);
+        this.fetchDue();
+      },
 
       toggleMute() {
         this.muted = !this.muted;
@@ -288,9 +308,12 @@
       },
 
       async fetchDue() {
-        const lead = document.getElementById('leadTimeSelect')?.value || 60;
+        const sel = document.getElementById('leadTimeSelect');
+        if (sel && sel.value !== this.lead) {
+          sel.value = this.lead;
+        }
         try {
-          const res = await fetch(`{{ route('notifications.due') }}?lead=${lead}`, { headers: { 'Accept': 'application/json' } });
+          const res = await fetch(`{{ route('notifications.due') }}?lead=${this.lead}`, { headers: { 'Accept': 'application/json' } });
           if (!res.ok) return;
           const data = await res.json();
           this.items = data.items || [];
