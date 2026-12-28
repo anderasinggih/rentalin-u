@@ -25,7 +25,11 @@
           <div class="font-bold text-base sm:text-lg tracking-tight whitespace-nowrap">Rentalin</div>
           <div class="md:hidden text-[11px] opacity-60 truncate">
             @if(auth()->user()->isOwner())
-              {{ $navActiveBranchId ? ($navBranches->firstWhere('id', $navActiveBranchId)?->name ?? 'Cabang') : 'Semua Cabang' }}
+              @if($navBranches->count() > 1)
+                {{ $navActiveBranchId ? ($navBranches->firstWhere('id', $navActiveBranchId)?->name ?? 'Cabang') : 'Semua Cabang' }}
+              @else
+                {{ $navBranches->first()?->name ?? '-' }}
+              @endif
             @else
               {{ auth()->user()->branch?->name ?? '-' }}
             @endif
@@ -45,7 +49,7 @@
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <!-- Desktop-only Branch Switcher -->
         <div class="hidden md:flex items-center gap-1.5">
-          @if(auth()->user()->isOwner())
+          @if(auth()->user()->isOwner() && $navBranches->count() > 1)
             <form method="POST" action="{{ route('owner.switch-branch') }}">
               @csrf
               <select name="branch_id" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full font-medium w-40">
@@ -57,7 +61,7 @@
             </form>
           @else
             <span class="badge badge-sm badge-neutral font-medium">
-              {{ auth()->user()->branch?->name ?? '-' }}
+              {{ auth()->user()->isOwner() ? ($navBranches->first()?->name ?? 'Semua Cabang') : (auth()->user()->branch?->name ?? '-') }}
             </span>
           @endif
         </div>
@@ -161,7 +165,7 @@
         <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
       </div>
 
-      @if(auth()->user()->isOwner())
+      @if(auth()->user()->isOwner() && $navBranches->count() > 1)
         <div class="space-y-2 pt-2 border-t border-base-300">
           <div class="text-xs opacity-60">Filter Cabang</div>
           <form method="POST" action="{{ route('owner.switch-branch') }}">

@@ -7,10 +7,11 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['branch_id', 'name', 'email', 'password', 'role'])]
+#[Fillable(['branch_id', 'name', 'email', 'password', 'role', 'all_branches'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -22,12 +23,18 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'all_branches' => 'boolean',
         ];
     }
 
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function branches(): BelongsToMany
+    {
+        return $this->belongsToMany(Branch::class, 'branch_user');
     }
 
     public function isOwner(): bool
@@ -38,5 +45,36 @@ class User extends Authenticatable
     public function isAdminToko(): bool
     {
         return $this->role === 'admin_toko';
+    }
+
+    public function hasAllBranches(): bool
+    {
+        return $this->isOwner() && (bool) $this->all_branches;
+    }
+
+    /**
+     * Daftar ID cabang yang boleh diakses user.
+     * null berarti bebas mengakses seluruh cabang.
+     *
+     * @return array<int>|null
+     */
+    public function accessibleBranchIds(): ?array
+    {
+        if ($this->hasAllBranches()) {
+            return null;
+        }
+
+        if ($this->isOwner()) {
+            return $this->branches()->pluck('branches.id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        return $this->branch_id ? [(int) $this->branch_id] : [];
+    }
+
+    public function canAccessBranch(int $branchId): bool
+    {
+        $ids = $this->accessibleBranchIds();
+
+        return $ids === null || in_array($branchId, $ids, true);
     }
 }

@@ -194,17 +194,17 @@ class RentalinFlowTest extends TestCase
         $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
         $jog = Branch::where('code', 'JOG')->firstOrFail();
 
-        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'q' => 'Pink']))
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'uq' => 'Pink']))
             ->assertOk()->assertSee('iPhone 13 Pink #1')->assertDontSee('iPhone 11 128GB Hitam');
 
-        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ustatus' => 'maintenance']))
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'us' => 'maintenance']))
             ->assertOk()->assertSee('iPhone 12 Putih #1')->assertDontSee('iPhone 13 Pink #1');
 
-        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ubranch' => $jog->id]))
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ub' => $jog->id]))
             ->assertOk()->assertSee('iPhone 14 Blue #1')->assertDontSee('iPhone 13 Pink #1');
 
         // Unit yang sedang disewa (booking active) hanya muncul di filter "rented"
-        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'ustatus' => 'rented']))
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'unit', 'us' => 'rented']))
             ->assertOk()->assertSee('iPhone 15 Pro Natural')->assertDontSee('iPhone 12 Putih #1');
     }
 
@@ -453,5 +453,143 @@ class RentalinFlowTest extends TestCase
         $booking = Booking::where('customer_name', 'Sewa 12 Jam')->firstOrFail();
         $this->assertSame(70000, (int) $booking->total_amount);
         $this->assertSame(70000, (int) $booking->half_day_rate);
+    }
+
+    public function test_scoped_owner_branch_isolation_and_multi_branch_assignment(): void
+    {
+        $superOwner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $pwt = Branch::where('code', 'PWT')->firstOrFail();
+        $jog = Branch::where('code', 'JOG')->firstOrFail();
+        $smg = Branch::where('code', 'SMG')->firstOrFail();
+
+        // Buat akun Owner khusus PWT + JOG (bukan Semua Cabang)
+        $this->actingAs($superOwner)->post(route('users.store'), [
+            'name' => 'Owner PWT-JOG',
+            'email' => 'owner2@rentalin.test',
+            'password' => 'password123',
+            'role' => 'owner',
+            'branch_ids' => [$pwt->id, $jog->id],
+        ])->assertRedirect();
+
+        $scopedOwner = User::where('email', 'owner2@rentalin.test')->firstOrFail();
+        $this->assertTrue($scopedOwner->isOwner());
+        $this->assertFalse($scopedOwner->hasAllBranches());
+        $this->assertTrue($scopedOwner->canAccessBranch($pwt->id));
+        $this->assertTrue($scopedOwner->canAccessBranch($jog->id));
+        $this->assertFalse($scopedOwner->canAccessBranch($smg->id));
+
+        // Hanya melihat PWT & JOG di Pesanan & Rekap, SMG tidak muncul
+        $this->actingAs($scopedOwner)->get(route('bookings.index'))
+            ->assertOk()
+            ->assertSee('iPhone 13 Pink #1')
+            ->assertSee('iPhone 15 Pink #1')
+            ->assertDontSee('iPhone 14 Pro Ungu #1');
+
+        $this->actingAs($scopedOwner)->get(route('recap.index'))
+            ->assertOk()
+            ->assertSee('Purwokerto')
+            ->assertSee('Yogyakarta')
+            ->assertDontSee('Semarang');
+
+        // Switch / akses QRIS / Rekap / Aktivitas ke SMG ditolak (403)
+        $this->actingAs($scopedOwner)->post(route('owner.switch-branch'), ['branch_id' => $smg->id])->assertForbidden();
+        $this->actingAs($scopedOwner)->get(route('recap.index', ['branch' => $smg->id]))->assertForbidden();
+        $this->actingAs($scopedOwner)->get(route('activity.index', ['branch' => $smg->id]))->assertForbidden();
+        $this->actingAs($scopedOwner)->post(route('settings.qris'), ['branch_id' => $smg->id, 'qris_payload' => $this->staticQris()])->assertForbidden();
+
+        // Tetapi boleh mengatur QRIS & ACC pembayaran untuk PWT
+        $this->actingAs($scopedOwner)->post(route('settings.qris'), ['branch_id' => $pwt->id, 'qris_payload' => $this->staticQris()])->assertRedirect();
+        $this->assertSame($this->staticQris(), $pwt->fresh()->qris_static);
+
+        // Tidak boleh tambah/hapus cabang global atau membuat Owner lain
+        $this->actingAs($scopedOwner)->post(route('branches.store'), ['name' => 'Bali', 'code' => 'DPS'])->assertForbidden();
+        $this->actingAs($scopedOwner)->delete(route('branches.destroy', $pwt))->assertForbidden();
+        $this->actingAs($scopedOwner)->post(route('users.store'), [
+            'name' => 'Owner Gelap',
+            'email' => 'rogue@rentalin.test',
+            'password' => 'password123',
+            'role' => 'owner',
+            'all_branches' => '1',
+        ])->assertForbidden();
+
+        // Super Owner bisa mengubah asosiasi cabang Owner PWT-JOG lewat PUT /users/{user}
+        $this->actingAs($superOwner)->put(route('users.update', $scopedOwner), [
+            'name' => 'Owner PWT Only',
+            'role' => 'owner',
+            'branch_ids' => [$pwt->id],
+        ])->assertRedirect();
+
+        $scopedOwner->refresh();
+        $this->assertTrue($scopedOwner->canAccessBranch($pwt->id));
+        $this->assertFalse($scopedOwner->canAccessBranch($jog->id));
+    }
+
+    public function test_multiple_voucher_calculation(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+        $pwt = Branch::where('code', 'PWT')->firstOrFail();
+        $unit = Unit::where('name', 'iPhone 13 Pink #2')->firstOrFail();
+
+        // 1. Voucher Potongan Harga kelipatan per 24 jam (Rp 20.000 x hari)
+        $this->actingAs($owner)->post(route('vouchers.store'), [
+            'code' => 'LIPAT20',
+            'name' => 'Potongan Kelipatan 24j',
+            'discount_type' => 'fixed',
+            'discount_value' => 20000,
+            'min_duration_hours' => 24,
+            'is_multiple' => '1',
+            'branch_ids' => [$pwt->id],
+        ])->assertRedirect();
+
+        $vFixed = Voucher::where('code', 'LIPAT20')->firstOrFail();
+        $this->assertTrue($vFixed->is_multiple);
+        $this->assertSame(20000, $vFixed->calculateDiscount(100000, 100000, 24));
+        $this->assertSame(40000, $vFixed->calculateDiscount(200000, 100000, 48));
+        $this->assertSame(60000, $vFixed->calculateDiscount(300000, 100000, 72));
+
+        // 2. Voucher Gratis Durasi kelipatan (Sewa 2 Hari Gratis 1 Hari: siklus 48+24 = 72 jam)
+        $this->actingAs($owner)->post(route('vouchers.store'), [
+            'code' => 'S2G1LIPAT',
+            'name' => 'Sewa 2 Gratis 1 Kelipatan',
+            'discount_type' => 'free_duration',
+            'discount_value' => 24,
+            'min_duration_hours' => 48,
+            'is_multiple' => '1',
+            'branch_ids' => [$pwt->id],
+        ])->assertRedirect();
+
+        $vFree = Voucher::where('code', 'S2G1LIPAT')->firstOrFail();
+        $this->assertSame(100000, $vFree->calculateDiscount(200000, 100000, 48)); // 1x
+        $this->assertSame(100000, $vFree->calculateDiscount(300000, 100000, 72)); // 1x
+        $this->assertSame(200000, $vFree->calculateDiscount(600000, 100000, 144)); // 2x (6 hari -> bayar 4, gratis 2)
+
+        // 3. Simpan pesanan 3 hari pakai LIPAT20 -> subtotal 300.000 - diskon 60.000 = 240.000
+        $pickup = now()->addDays(25)->setTime(10, 0);
+        $this->actingAs($adminPwt)->post(route('bookings.store'), [
+            'unit_id' => $unit->id,
+            'voucher_id' => $vFixed->id,
+            'customer_name' => 'Pelanggan Kelipatan',
+            'pickup_at' => $pickup->format('Y-m-d\TH:i'),
+            'return_at' => $pickup->copy()->addHours(72)->format('Y-m-d\TH:i'),
+            'daily_rate' => 100000,
+        ]);
+
+        $booking = Booking::where('customer_name', 'Pelanggan Kelipatan')->firstOrFail();
+        $this->assertSame(300000, (int) $booking->subtotal);
+        $this->assertSame(60000, (int) $booking->discount_amount);
+        $this->assertSame(240000, (int) $booking->total_amount);
+    }
+
+    public function test_booking_calendar_date_filter_and_sticky_mobile_unit_column(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $targetDate = now()->addDays(10)->toDateString();
+
+        $this->actingAs($owner)->get(route('bookings.index', ['start' => $targetDate]))
+            ->assertOk()
+            ->assertSee('type="date" name="start" value="'.$targetDate.'"', false)
+            ->assertSee('sticky left-0 z-20', false)
+            ->assertSee('w-28 sm:w-44 md:w-56', false);
     }
 }

@@ -5,6 +5,7 @@
 @section('content')
   @php
     $isOwner = auth()->user()->isOwner();
+    $isAllBranches = auth()->user()->hasAllBranches();
     $subTabs = [
       'unit' => 'Unit (' . $unitTotal . ')',
       'voucher' => 'Voucher Promo (' . $vouchers->count() . ')',
@@ -184,6 +185,7 @@
                   'starts_at' => $v->starts_at?->toDateString(),
                   'ends_at' => $v->ends_at?->toDateString(),
                   'apply_all_branches' => $v->apply_all_branches,
+                  'is_multiple' => $v->is_multiple,
                   'branch_ids' => $v->branches->pluck('id')->all(),
               ];
             @endphp
@@ -198,21 +200,23 @@
                 <div class="text-xs opacity-60">Cabang: {{ $branchText }} • {{ $quotaTxt }} • {{ $periodTxt }}</div>
               </div>
 
-              <div class="flex items-center gap-2 shrink-0">
-                <form method="POST" action="{{ route('vouchers.toggle', $v) }}">
-                  @csrf @method('PATCH')
-                  <button type="submit" class="btn btn-xs rounded-full {{ $v->is_active ? 'btn-success' : 'btn-neutral' }}">
-                    {{ $v->is_active ? 'Aktif' : 'Nonaktif' }}
-                  </button>
-                </form>
+              @if($isAllBranches || ! $v->apply_all_branches)
+                <div class="flex items-center gap-2 shrink-0">
+                  <form method="POST" action="{{ route('vouchers.toggle', $v) }}">
+                    @csrf @method('PATCH')
+                    <button type="submit" class="btn btn-xs rounded-full {{ $v->is_active ? 'btn-success' : 'btn-neutral' }}">
+                      {{ $v->is_active ? 'Aktif' : 'Nonaktif' }}
+                    </button>
+                  </form>
 
-                <button type="button" onclick='openVoucherModal(@json($editPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
+                  <button type="button" onclick='openVoucherModal(@json($editPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
 
-                <form method="POST" action="{{ route('vouchers.destroy', $v) }}" onsubmit="return confirm('Hapus voucher {{ $v->code }}?')">
-                  @csrf @method('DELETE')
-                  <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
-                </form>
-              </div>
+                  <form method="POST" action="{{ route('vouchers.destroy', $v) }}" onsubmit="return confirm('Hapus voucher {{ $v->code }}?')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
+                  </form>
+                </div>
+              @endif
             </div>
           @empty
             <div class="px-4 py-8 text-center text-xs opacity-50">Belum ada voucher promo.</div>
@@ -284,10 +288,18 @@
               </div>
             </div>
 
+            <div class="bg-base-100 border border-base-300 rounded-2xl p-3.5 space-y-1.5">
+              <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold">
+                <input id="vfMultiple" name="is_multiple" value="1" type="checkbox" class="checkbox checkbox-xs checkbox-primary" />
+                <span>Berlaku kelipatan durasi</span>
+              </label>
+              <p class="text-[11px] opacity-60">Potongan harga dihitung per minimal sewa (atau 24 jam). Gratis durasi berlaku tiap kelipatan minimal sewa + durasi gratis.</p>
+            </div>
+
             <div class="bg-base-100 border border-base-300 rounded-2xl p-3.5 space-y-2.5">
               <div class="flex items-center justify-between">
                 <span class="text-xs font-semibold">Berlaku di Cabang</span>
-                @if($isOwner)
+                @if($isAllBranches)
                   <label class="flex items-center gap-2 cursor-pointer text-xs">
                     <input id="vfAllBranches" name="apply_all_branches" value="1" type="checkbox" onchange="syncBranchBoxState()" class="checkbox checkbox-xs checkbox-primary" />
                     <span>Semua Cabang</span>
@@ -322,12 +334,14 @@
         <div class="lg:col-span-5 space-y-3">
           <h2 class="text-base font-bold">Cabang Toko</h2>
 
-          <form method="POST" action="{{ route('branches.store') }}" class="flex flex-wrap sm:flex-nowrap gap-2">
-            @csrf
-            <input name="name" type="text" required placeholder="Nama cabang baru (mis: Semarang)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 w-auto min-w-0 px-4" />
-            <input name="code" type="text" required maxlength="16" placeholder="Kode" class="input input-sm bg-base-200 border border-base-300 rounded-full w-24 uppercase px-3" />
-            <button type="submit" class="btn btn-sm btn-primary rounded-full px-4">Tambah</button>
-          </form>
+          @if($isAllBranches)
+            <form method="POST" action="{{ route('branches.store') }}" class="flex flex-wrap sm:flex-nowrap gap-2">
+              @csrf
+              <input name="name" type="text" required placeholder="Nama cabang baru (mis: Semarang)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 w-auto min-w-0 px-4" />
+              <input name="code" type="text" required maxlength="16" placeholder="Kode" class="input input-sm bg-base-200 border border-base-300 rounded-full w-24 uppercase px-3" />
+              <button type="submit" class="btn btn-sm btn-primary rounded-full px-4">Tambah</button>
+            </form>
+          @endif
 
           <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
             @forelse($branches as $br)
@@ -352,7 +366,7 @@
                   @csrf @method('PATCH')
                   <button type="submit" class="btn btn-xs rounded-full {{ $br->is_active ? 'btn-ghost' : 'btn-success' }}">{{ $br->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
                 </form>
-                @if($branches->count() > 1)
+                @if($isAllBranches && $branches->count() > 1)
                   <form method="POST" action="{{ route('branches.destroy', $br) }}" onsubmit="return confirm('Hapus cabang {{ $br->name }} beserta unit, pesanan, catatan keuangan, dan akun admin cabangnya?')">
                     @csrf @method('DELETE')
                     <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
@@ -390,12 +404,14 @@
               </div>
               <div>
                 <label class="text-xs opacity-60 pl-1">Role</label>
-                <select name="role" onchange="document.getElementById('newUserBranchSel').disabled = this.value === 'owner'" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
+                <select id="newUserRole" name="role" onchange="syncNewUserRole()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
                   <option value="admin_toko">Admin Toko</option>
-                  <option value="owner">Owner</option>
+                  @if($isAllBranches)
+                    <option value="owner">Owner</option>
+                  @endif
                 </select>
               </div>
-              <div>
+              <div id="newUserSingleWrap">
                 <label class="text-xs opacity-60 pl-1">Akses Cabang</label>
                 <select id="newUserBranchSel" name="branch_id" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
                   @foreach($branches as $br)
@@ -404,6 +420,26 @@
                 </select>
               </div>
             </div>
+
+            @if($isAllBranches)
+              <div id="newUserOwnerBranchesWrap" class="hidden bg-base-100 border border-base-300 rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold">Cabang yang Dikelola Owner</span>
+                  <label class="flex items-center gap-2 cursor-pointer text-xs">
+                    <input id="newUserAllBranches" name="all_branches" value="1" type="checkbox" onchange="syncNewOwnerAll()" class="checkbox checkbox-xs checkbox-primary" />
+                    <span>Semua Cabang</span>
+                  </label>
+                </div>
+                <div id="newUserOwnerBranchList" class="flex flex-wrap gap-2">
+                  @foreach($branches as $br)
+                    <label class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-200 border border-base-300 text-xs cursor-pointer">
+                      <input type="checkbox" name="branch_ids[]" value="{{ $br->id }}" class="checkbox checkbox-xs checkbox-primary" />
+                      <span>{{ $br->name }}</span>
+                    </label>
+                  @endforeach
+                </div>
+              </div>
+            @endif
 
             <div class="flex justify-end pt-1">
               <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Buat Akun</button>
@@ -424,6 +460,21 @@
                 </thead>
                 <tbody class="divide-y divide-base-300">
                   @foreach($users as $u)
+                    @php
+                      $scopeLabel = $u->hasAllBranches()
+                          ? 'Semua Cabang'
+                          : ($u->isOwner() ? ($u->branches->pluck('name')->implode(', ') ?: 'Belum diatur') : ($u->branch?->name ?? '-'));
+                      $userEditPayload = [
+                          'action' => route('users.update', $u),
+                          'name' => $u->name,
+                          'email' => $u->email,
+                          'role' => $u->role,
+                          'branch_id' => $u->branch_id,
+                          'all_branches' => $u->all_branches,
+                          'branch_ids' => $u->branches->pluck('id')->all(),
+                          'is_self' => $u->id === auth()->id(),
+                      ];
+                    @endphp
                     <tr>
                       <td class="text-sm font-medium whitespace-nowrap">{{ $u->name }}</td>
                       <td class="text-xs opacity-75 whitespace-nowrap">{{ $u->email }}</td>
@@ -432,14 +483,19 @@
                           {{ $u->isOwner() ? 'Owner' : 'Admin Toko' }}
                         </span>
                       </td>
-                      <td class="text-xs opacity-75 whitespace-nowrap">{{ $u->isOwner() ? 'Semua Cabang' : ($u->branch?->name ?? '-') }}</td>
+                      <td class="text-xs opacity-75">{{ $scopeLabel }}</td>
                       <td class="text-right whitespace-nowrap">
-                        @if($u->id !== auth()->id())
-                          <form method="POST" action="{{ route('users.destroy', $u) }}" onsubmit="return confirm('Hapus akun {{ $u->name }} ({{ $u->email }})?')">
-                            @csrf @method('DELETE')
-                            <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
-                          </form>
-                        @endif
+                        <div class="inline-flex items-center gap-1">
+                          @if($isAllBranches || ! $u->isOwner())
+                            <button type="button" onclick='openUserModal(@json($userEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
+                          @endif
+                          @if($u->id !== auth()->id() && ($isAllBranches || ! $u->isOwner()))
+                            <form method="POST" action="{{ route('users.destroy', $u) }}" onsubmit="return confirm('Hapus akun {{ $u->name }} ({{ $u->email }})?')">
+                              @csrf @method('DELETE')
+                              <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
+                            </form>
+                          @endif
+                        </div>
                       </td>
                     </tr>
                   @endforeach
@@ -470,6 +526,66 @@
             </div>
             <div class="pt-2 flex justify-end gap-2">
               <button type="button" onclick="document.getElementById('branchModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
+              <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
+            </div>
+          </form>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button>close</button></form>
+      </dialog>
+
+      <dialog id="userModal" class="modal modal-bottom sm:modal-middle">
+        <div class="modal-box max-w-md bg-base-200 border border-base-300 p-5 rounded-3xl">
+          <div class="flex items-center justify-between mb-4">
+            <h3 id="euTitle" class="font-bold text-base">Edit Akun</h3>
+            <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
+          </div>
+          <form id="userForm" method="POST" action="" class="space-y-3">
+            @csrf @method('PUT')
+            <div>
+              <label class="text-xs opacity-60 pl-1">Nama Pengguna</label>
+              <input id="euName" name="name" type="text" required class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="text-xs opacity-60 pl-1">Role</label>
+                <input type="hidden" id="euRoleFallback" name="role" value="owner" disabled />
+                <select id="euRole" name="role" onchange="syncEditUserRole()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
+                  <option value="admin_toko">Admin Toko</option>
+                  @if($isAllBranches)
+                    <option value="owner">Owner</option>
+                  @endif
+                </select>
+              </div>
+              <div id="euSingleWrap">
+                <label class="text-xs opacity-60 pl-1">Akses Cabang</label>
+                <select id="euBranch" name="branch_id" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
+                  @foreach($branches as $br)
+                    <option value="{{ $br->id }}">{{ $br->name }}</option>
+                  @endforeach
+                </select>
+              </div>
+            </div>
+            @if($isAllBranches)
+              <div id="euOwnerBranchesWrap" class="hidden bg-base-100 border border-base-300 rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold">Cabang yang Dikelola Owner</span>
+                  <label class="flex items-center gap-2 cursor-pointer text-xs">
+                    <input id="euAllBranches" name="all_branches" value="1" type="checkbox" onchange="syncEditOwnerAll()" class="checkbox checkbox-xs checkbox-primary" />
+                    <span>Semua Cabang</span>
+                  </label>
+                </div>
+                <div id="euOwnerBranchList" class="flex flex-wrap gap-2">
+                  @foreach($branches as $br)
+                    <label class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-200 border border-base-300 text-xs cursor-pointer">
+                      <input type="checkbox" name="branch_ids[]" value="{{ $br->id }}" class="eu-branch-cb checkbox checkbox-xs checkbox-primary" />
+                      <span>{{ $br->name }}</span>
+                    </label>
+                  @endforeach
+                </div>
+              </div>
+            @endif
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" onclick="document.getElementById('userModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
               <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
             </div>
           </form>
@@ -565,6 +681,9 @@
     const allCb = document.getElementById('vfAllBranches');
     if (allCb) allCb.checked = Boolean(data?.apply_all_branches);
 
+    const multCb = document.getElementById('vfMultiple');
+    if (multCb) multCb.checked = Boolean(data?.is_multiple);
+
     const selected = data?.branch_ids || [];
     document.querySelectorAll('.vf-branch-cb').forEach(cb => {
       if (data) cb.checked = selected.includes(Number(cb.value));
@@ -573,6 +692,66 @@
     syncVoucherTypeUI();
     syncBranchBoxState();
     modal.showModal();
+  }
+
+  function syncNewUserRole() {
+    const roleEl = document.getElementById('newUserRole');
+    if (!roleEl) return;
+    const isOwner = roleEl.value === 'owner';
+    const single = document.getElementById('newUserSingleWrap');
+    const multi = document.getElementById('newUserOwnerBranchesWrap');
+    if (single) single.classList.toggle('hidden', isOwner);
+    if (multi) multi.classList.toggle('hidden', !isOwner);
+  }
+
+  function syncNewOwnerAll() {
+    const allCb = document.getElementById('newUserAllBranches');
+    const list = document.getElementById('newUserOwnerBranchList');
+    if (!allCb || !list) return;
+    list.classList.toggle('opacity-40', allCb.checked);
+    list.classList.toggle('pointer-events-none', allCb.checked);
+  }
+
+  function openUserModal(data) {
+    document.getElementById('userForm').action = data.action;
+    document.getElementById('euTitle').textContent = `Edit Akun (${data.email})`;
+    document.getElementById('euName').value = data.name;
+    const roleEl = document.getElementById('euRole');
+    const fb = document.getElementById('euRoleFallback');
+    roleEl.value = data.role;
+    roleEl.disabled = Boolean(data.is_self);
+    if (fb) { fb.disabled = !data.is_self; fb.value = data.role; }
+    if (data.branch_id) document.getElementById('euBranch').value = String(data.branch_id);
+
+    const allCb = document.getElementById('euAllBranches');
+    if (allCb) allCb.checked = Boolean(data.all_branches);
+
+    const selected = data.branch_ids || [];
+    document.querySelectorAll('.eu-branch-cb').forEach(cb => {
+      cb.checked = selected.includes(Number(cb.value));
+    });
+
+    syncEditUserRole();
+    syncEditOwnerAll();
+    document.getElementById('userModal').showModal();
+  }
+
+  function syncEditUserRole() {
+    const roleEl = document.getElementById('euRole');
+    if (!roleEl) return;
+    const isOwner = roleEl.value === 'owner';
+    const single = document.getElementById('euSingleWrap');
+    const multi = document.getElementById('euOwnerBranchesWrap');
+    if (single) single.classList.toggle('hidden', isOwner);
+    if (multi) multi.classList.toggle('hidden', !isOwner);
+  }
+
+  function syncEditOwnerAll() {
+    const allCb = document.getElementById('euAllBranches');
+    const list = document.getElementById('euOwnerBranchList');
+    if (!allCb || !list) return;
+    list.classList.toggle('opacity-40', allCb.checked);
+    list.classList.toggle('pointer-events-none', allCb.checked);
   }
 
   function openUnitModal(data) {

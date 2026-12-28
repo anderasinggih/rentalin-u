@@ -35,13 +35,20 @@ class SettingsController extends Controller
         $unitSearch = trim((string) $request->query('uq', ''));
         $unitStatus = (string) $request->query('us', 'all');
         $unitBranch = $user->isOwner() && is_numeric($request->query('ub')) ? (int) $request->query('ub') : null;
+        if ($unitBranch !== null && ! $user->canAccessBranch($unitBranch)) {
+            abort(403);
+        }
 
         $unitsQuery = BranchContext::applyScope(
             Unit::query()
                 ->with(['branch', 'bookings' => fn ($q) => $q->where('status', 'active')])
                 ->orderBy('branch_id')
-                ->orderBy('name')
+                ->orderBy('name'),
+            'branch_id',
+            $user
         );
+
+        $unitTotal = (clone $unitsQuery)->count();
 
         if ($unitSearch !== '') {
             $unitsQuery->where('name', 'like', "%{$unitSearch}%");
@@ -61,55 +68,56 @@ class SettingsController extends Controller
 
         $units = $unitsQuery->get();
 
-        $unitTotal = $units->count();
-        $unitQ = trim((string) $request->query('q', ''));
-        $unitStatus = (string) $request->query('ustatus', '');
-        $unitBranch = $user->isOwner() && $activeBranchId === null ? (int) $request->query('ubranch', 0) : 0;
-
-        $units = $units->filter(function (Unit $u) use ($unitQ, $unitStatus, $unitBranch) {
-            if ($unitQ !== '' && ! str_contains(mb_strtolower($u->name), mb_strtolower($unitQ))) {
-                return false;
-            }
-            if ($unitBranch && $u->branch_id !== $unitBranch) {
-                return false;
-            }
-
-            return match ($unitStatus) {
-                'maintenance' => $u->status === 'maintenance',
-                'rented' => $u->status === 'ready' && $u->bookings->isNotEmpty(),
-                'ready' => $u->status === 'ready' && $u->bookings->isEmpty(),
-                default => true,
-            };
-        })->values();
-
+        $allowedBranchIds = $user->accessibleBranchIds();
         $vouchersQuery = Voucher::query()->with('branches:id,name,code')->orderByDesc('id');
         if ($activeBranchId !== null) {
             $vouchersQuery->where(function ($q) use ($activeBranchId) {
                 $q->where('apply_all_branches', true)
                     ->orWhereHas('branches', fn ($bq) => $bq->where('branches.id', $activeBranchId));
             });
+        } elseif ($allowedBranchIds !== null) {
+            $vouchersQuery->where(function ($q) use ($allowedBranchIds) {
+                $q->where('apply_all_branches', true)
+                    ->orWhereHas('branches', fn ($bq) => $bq->whereIn('branches.id', $allowedBranchIds ?: [-1]));
+            });
         }
 
-        $allBranches = Branch::query()->withCount(['units', 'bookings', 'users'])->orderBy('name')->get();
+        $branches = BranchContext::accessibleBranchesQuery($user)
+            ->withCount(['units', 'bookings', 'users'])
+            ->get();
+
         $qrisBranches = $user->isOwner()
-            ? $allBranches->map(function (Branch $b) {
+            ? $branches->map(function (Branch $b) {
                 $ok = Qris::isValid((string) $b->qris_static);
 
                 return ['branch' => $b, 'ready' => $ok, 'merchant' => $ok ? Qris::merchantName((string) $b->qris_static) : null];
             })
             : collect();
 
+        $users = collect();
+        if ($user->isOwner()) {
+            $usersQuery = User::query()->with(['branch', 'branches:id,name,code'])->orderBy('role')->orderBy('name');
+            if (! $user->hasAllBranches()) {
+                $usersQuery->where(function ($q) use ($user, $allowedBranchIds) {
+                    $q->where('id', $user->id)
+                        ->orWhere(function ($sub) use ($allowedBranchIds) {
+                            $sub->where('role', 'admin_toko')->whereIn('branch_id', $allowedBranchIds ?: [-1]);
+                        });
+                });
+            }
+            $users = $usersQuery->get();
+        }
+
         return view('settings.index', [
             'tab' => $tab,
             'unitTotal' => $unitTotal,
-            'unitFilter' => ['q' => $unitQ, 'status' => $unitStatus, 'branch' => $unitBranch],
             'units' => $units,
             'unitSearch' => $unitSearch,
             'unitStatus' => $unitStatus,
             'unitBranch' => $unitBranch,
             'vouchers' => $vouchersQuery->get(),
-            'branches' => $allBranches,
-            'users' => $user->isOwner() ? User::query()->with('branch')->orderBy('role')->orderBy('name')->get() : collect(),
+            'branches' => $branches,
+            'users' => $users,
             'activeBranchId' => $activeBranchId,
             'qrisBranches' => $qrisBranches,
         ]);
@@ -123,6 +131,10 @@ class SettingsController extends Controller
         ]);
 
         $branch = Branch::query()->findOrFail($data['branch_id']);
+        if (! Auth::user()->canAccessBranch($branch->id)) {
+            abort(403);
+        }
+
         $payload = trim($data['qris_payload']);
 
         if (! Qris::isValid($payload)) {
@@ -143,6 +155,10 @@ class SettingsController extends Controller
 
     public function deleteQris(Branch $branch): RedirectResponse
     {
+        if (! Auth::user()->canAccessBranch($branch->id)) {
+            abort(403);
+        }
+
         $branch->update(['qris_static' => null]);
 
         ActivityRecorder::record('settings.qris', "Menghapus QRIS cabang {$branch->name}", $branch->id);

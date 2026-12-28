@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'code', 'name', 'discount_type', 'discount_value', 'max_discount',
     'min_duration_hours', 'quota', 'used_count', 'starts_at', 'ends_at',
-    'apply_all_branches', 'is_active',
+    'apply_all_branches', 'is_active', 'is_multiple',
 ])]
 class Voucher extends Model
 {
@@ -21,6 +21,7 @@ class Voucher extends Model
             'ends_at' => 'date',
             'apply_all_branches' => 'boolean',
             'is_active' => 'boolean',
+            'is_multiple' => 'boolean',
         ];
     }
 
@@ -45,16 +46,35 @@ class Voucher extends Model
 
     public function valueLabel(): string
     {
+        $mult = $this->is_multiple ? ' (kelipatan)' : '';
+
         if ($this->discount_type === 'fixed') {
-            return 'Potongan Rp '.number_format($this->discount_value, 0, ',', '.');
+            return 'Potongan Rp '.number_format($this->discount_value, 0, ',', '.').$mult;
         }
         if ($this->discount_type === 'percent') {
-            $max = $this->max_discount ? ' (maks Rp '.number_format($this->max_discount, 0, ',', '.').')' : '';
+            $max = $this->max_discount ? ' (maks Rp '.number_format($this->max_discount, 0, ',', '.').$mult.')' : '';
 
             return "Diskon {$this->discount_value}%{$max}";
         }
 
-        return "Gratis {$this->discount_value} jam";
+        return "Gratis {$this->discount_value} jam{$mult}";
+    }
+
+    /**
+     * Hitung kelipatan voucher yang berlaku untuk durasi sewa tertentu.
+     */
+    public function multiplierForHours(int $hours): int
+    {
+        if (! $this->is_multiple) {
+            return 1;
+        }
+
+        $base = $this->min_duration_hours ?: 24;
+        $step = $this->discount_type === 'free_duration'
+            ? $base + (int) $this->discount_value
+            : $base;
+
+        return $step > 0 ? max(1, intdiv($hours, $step)) : 1;
     }
 
     public function calculateDiscount(int $subtotal, int $dailyRate, int $hours): int
@@ -69,17 +89,20 @@ class Voucher extends Model
             return 0;
         }
 
+        $multiplier = $this->multiplierForHours($hours);
+
         if ($this->discount_type === 'fixed') {
-            return min($subtotal, (int) $this->discount_value);
+            return min($subtotal, $multiplier * (int) $this->discount_value);
         }
 
         if ($this->discount_type === 'percent') {
             $disc = (int) round($subtotal * ($this->discount_value / 100));
+            $maxCap = $this->max_discount ? $multiplier * (int) $this->max_discount : null;
 
-            return $this->max_discount ? min($disc, (int) $this->max_discount) : $disc;
+            return $maxCap ? min($disc, $maxCap) : $disc;
         }
 
-        $freeHours = min($hours, (int) $this->discount_value);
+        $freeHours = min($hours, $multiplier * (int) $this->discount_value);
 
         return (int) (round((($dailyRate / 24) * $freeHours) / 500) * 500);
     }

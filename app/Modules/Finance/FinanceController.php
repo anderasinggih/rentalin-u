@@ -36,7 +36,7 @@ class FinanceController extends Controller
             'totalOut' => $totalOut,
             'net' => $totalIn - $totalOut,
             'typeFilter' => $typeFilter,
-            'branches' => Branch::query()->orderBy('name')->get(),
+            'branches' => BranchContext::accessibleBranchesQuery(Auth::user())->get(),
             'activeBranchId' => BranchContext::activeBranchId(),
         ]);
     }
@@ -51,6 +51,10 @@ class FinanceController extends Controller
             'trans_date' => ['nullable', 'date'],
             'note' => ['required', 'string', 'max:255'],
         ]);
+
+        if (! empty($data['branch_id']) && ! Auth::user()->canAccessBranch((int) $data['branch_id'])) {
+            abort(403);
+        }
 
         $branchId = BranchContext::resolveWriteBranchId(isset($data['branch_id']) ? (int) $data['branch_id'] : null);
 
@@ -83,8 +87,7 @@ class FinanceController extends Controller
 
     public function destroy(MoneyNote $moneyNote): RedirectResponse
     {
-        $user = Auth::user();
-        if ($user->isAdminToko() && $moneyNote->branch_id !== $user->branch_id) {
+        if (! Auth::user()->canAccessBranch($moneyNote->branch_id)) {
             abort(403);
         }
 

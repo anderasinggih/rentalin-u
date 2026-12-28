@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
             'email' => 'owner@rentalin.test',
             'password' => 'password',
             'role' => 'owner',
+            'all_branches' => true,
         ]);
 
         $adminPwt = User::create([

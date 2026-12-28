@@ -60,13 +60,26 @@ class AuthController extends Controller
     public function switchBranch(Request $request): RedirectResponse
     {
         $branchId = $request->input('branch_id');
-        session(['owner_branch_id' => is_numeric($branchId) ? (int) $branchId : null]);
+
+        if (is_numeric($branchId)) {
+            $id = (int) $branchId;
+            if (! Auth::user()->canAccessBranch($id)) {
+                abort(403, 'Cabang tidak termasuk dalam akses akun Anda.');
+            }
+            session(['owner_branch_id' => $id]);
+        } else {
+            session(['owner_branch_id' => null]);
+        }
 
         return back();
     }
 
     public function storeBranch(Request $request): RedirectResponse
     {
+        if (! Auth::user()->hasAllBranches()) {
+            abort(403, 'Hanya Owner Semua Cabang yang dapat menambah cabang.');
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'max:16', 'unique:branches,code'],
@@ -85,6 +98,10 @@ class AuthController extends Controller
 
     public function updateBranch(Request $request, Branch $branch): RedirectResponse
     {
+        if (! Auth::user()->canAccessBranch($branch->id)) {
+            abort(403);
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'max:16', 'unique:branches,code,'.$branch->id],
@@ -102,6 +119,10 @@ class AuthController extends Controller
 
     public function toggleBranch(Branch $branch): RedirectResponse
     {
+        if (! Auth::user()->canAccessBranch($branch->id)) {
+            abort(403);
+        }
+
         if ($branch->is_active && Branch::query()->where('is_active', true)->count() <= 1) {
             return redirect()->route('settings.index', ['tab' => 'cabang'])
                 ->withErrors(['branch' => 'Minimal harus ada 1 cabang aktif.']);
@@ -117,6 +138,10 @@ class AuthController extends Controller
 
     public function destroyBranch(Branch $branch): RedirectResponse
     {
+        if (! Auth::user()->hasAllBranches()) {
+            abort(403, 'Hanya Owner Semua Cabang yang dapat menghapus cabang.');
+        }
+
         if (Branch::query()->count() <= 1) {
             return redirect()->route('settings.index', ['tab' => 'cabang'])
                 ->withErrors(['branch' => 'Minimal harus tersisa 1 cabang aktif.']);
@@ -157,43 +182,159 @@ class AuthController extends Controller
 
     public function storeUser(Request $request): RedirectResponse
     {
+        $actor = Auth::user();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
             'role' => ['required', 'in:owner,admin_toko'],
             'branch_id' => ['nullable', 'exists:branches,id'],
+            'all_branches' => ['nullable', 'boolean'],
+            'branch_ids' => ['nullable', 'array'],
+            'branch_ids.*' => ['exists:branches,id'],
         ]);
 
-        $branchId = $data['role'] === 'owner' ? null : (int) $data['branch_id'];
-        if ($data['role'] === 'admin_toko' && ! $branchId) {
+        if (! $actor->hasAllBranches() && $data['role'] === 'owner') {
+            abort(403, 'Hanya Owner Semua Cabang yang dapat membuat akun Owner.');
+        }
+
+        if ($data['role'] === 'owner') {
+            $allBranches = $request->boolean('all_branches');
+            $branchIds = array_values(array_unique(array_map('intval', $data['branch_ids'] ?? [])));
+
+            if (! $allBranches && empty($branchIds)) {
+                return redirect()->route('settings.index', ['tab' => 'cabang'])
+                    ->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang untuk akun Owner.'])
+                    ->withInput();
+            }
+
+            $user = User::create([
+                'name' => trim($data['name']),
+                'email' => strtolower(trim($data['email'])),
+                'password' => $data['password'],
+                'role' => 'owner',
+                'branch_id' => null,
+                'all_branches' => $allBranches,
+            ]);
+
+            $user->branches()->sync($allBranches ? [] : $branchIds);
+            $scopeTxt = $allBranches
+                ? 'Semua Cabang'
+                : $user->branches()->pluck('name')->implode(', ');
+
+            ActivityRecorder::record('user.created', "Membuat akun {$user->name} (owner - {$scopeTxt})", $allBranches ? null : ($branchIds[0] ?? null));
+
+            return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} berhasil dibuat.");
+        }
+
+        $branchId = isset($data['branch_id']) ? (int) $data['branch_id'] : 0;
+        if (! $branchId) {
             return redirect()->route('settings.index', ['tab' => 'cabang'])->withErrors(['branch_id' => 'Admin Toko wajib terasosiasi ke cabang.']);
+        }
+        if (! $actor->canAccessBranch($branchId)) {
+            abort(403, 'Cabang tidak termasuk dalam akses Anda.');
         }
 
         $user = User::create([
             'name' => trim($data['name']),
             'email' => strtolower(trim($data['email'])),
             'password' => $data['password'],
-            'role' => $data['role'],
+            'role' => 'admin_toko',
             'branch_id' => $branchId,
+            'all_branches' => false,
         ]);
 
-        $branchName = $user->branch?->name ?? 'Semua Cabang';
-        ActivityRecorder::record('user.created', "Membuat akun {$user->name} ({$user->role} - {$branchName})", $branchId);
+        $branchName = $user->branch?->name ?? '-';
+        ActivityRecorder::record('user.created', "Membuat akun {$user->name} (admin_toko - {$branchName})", $branchId);
 
         return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} berhasil dibuat.");
     }
 
+    public function updateUser(Request $request, User $user): RedirectResponse
+    {
+        $actor = Auth::user();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'role' => ['required', 'in:owner,admin_toko'],
+            'branch_id' => ['nullable', 'exists:branches,id'],
+            'all_branches' => ['nullable', 'boolean'],
+            'branch_ids' => ['nullable', 'array'],
+            'branch_ids.*' => ['exists:branches,id'],
+        ]);
+
+        if (! $actor->hasAllBranches()) {
+            if ($user->isOwner() || $data['role'] === 'owner' || ! ($user->branch_id && $actor->canAccessBranch($user->branch_id))) {
+                abort(403);
+            }
+        }
+
+        if ((int) $user->id === (int) $actor->id && $data['role'] !== 'owner') {
+            return redirect()->route('settings.index', ['tab' => 'cabang'])
+                ->withErrors(['role' => 'Tidak bisa menurunkan role akun Anda sendiri.']);
+        }
+
+        if ($data['role'] === 'owner') {
+            $allBranches = $request->boolean('all_branches');
+            $branchIds = array_values(array_unique(array_map('intval', $data['branch_ids'] ?? [])));
+
+            if (! $allBranches && empty($branchIds)) {
+                return redirect()->route('settings.index', ['tab' => 'cabang'])
+                    ->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang untuk akun Owner.']);
+            }
+
+            $user->update([
+                'name' => trim($data['name']),
+                'role' => 'owner',
+                'branch_id' => null,
+                'all_branches' => $allBranches,
+            ]);
+            $user->branches()->sync($allBranches ? [] : $branchIds);
+
+            $scopeTxt = $allBranches ? 'Semua Cabang' : $user->branches()->pluck('name')->implode(', ');
+            ActivityRecorder::record('user.updated', "Memperbarui akses akun {$user->name} (owner - {$scopeTxt})", null);
+
+            return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akses akun {$user->name} diperbarui.");
+        }
+
+        $branchId = isset($data['branch_id']) ? (int) $data['branch_id'] : 0;
+        if (! $branchId) {
+            return redirect()->route('settings.index', ['tab' => 'cabang'])->withErrors(['branch_id' => 'Admin Toko wajib terasosiasi ke cabang.']);
+        }
+        if (! $actor->canAccessBranch($branchId)) {
+            abort(403);
+        }
+
+        $user->update([
+            'name' => trim($data['name']),
+            'role' => 'admin_toko',
+            'branch_id' => $branchId,
+            'all_branches' => false,
+        ]);
+        $user->branches()->sync([]);
+
+        ActivityRecorder::record('user.updated', "Memperbarui akun {$user->name} (admin_toko - ".($user->branch?->name ?? '-').')', $branchId);
+
+        return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} diperbarui.");
+    }
+
     public function destroyUser(User $user): RedirectResponse
     {
-        if ((int) $user->id === (int) Auth::id()) {
+        $actor = Auth::user();
+
+        if ((int) $user->id === (int) $actor->id) {
             return redirect()->route('settings.index', ['tab' => 'cabang'])
                 ->withErrors(['user' => 'Tidak bisa menghapus akun Anda sendiri yang sedang digunakan.']);
         }
 
+        if (! $actor->hasAllBranches()) {
+            if ($user->isOwner() || ! ($user->branch_id && $actor->canAccessBranch($user->branch_id))) {
+                abort(403);
+            }
+        }
+
         $name = $user->name;
         $email = $user->email;
-        $ownerId = (int) Auth::id();
+        $ownerId = (int) $actor->id;
 
         DB::transaction(function () use ($user, $ownerId) {
             MoneyNote::query()->where('created_by', $user->id)->update(['created_by' => $ownerId]);

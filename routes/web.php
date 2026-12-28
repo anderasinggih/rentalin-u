@@ -66,6 +66,7 @@ Route::middleware(['auth', 'branch.active'])->group(function () {
         Route::patch('/branches/{branch}/toggle', [AuthController::class, 'toggleBranch'])->name('branches.toggle');
         Route::delete('/branches/{branch}', [AuthController::class, 'destroyBranch'])->name('branches.destroy');
         Route::post('/users', [AuthController::class, 'storeUser'])->name('users.store');
+        Route::put('/users/{user}', [AuthController::class, 'updateUser'])->name('users.update');
         Route::delete('/users/{user}', [AuthController::class, 'destroyUser'])->name('users.destroy');
 
         // ACC / tolak pembayaran QRIS (hanya Owner)

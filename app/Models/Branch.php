@@ -20,6 +20,11 @@ class Branch extends Model
         return $this->hasMany(User::class);
     }
 
+    public function assignedOwners(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'branch_user');
+    }
+
     public function units(): HasMany
     {
         return $this->hasMany(Unit::class);

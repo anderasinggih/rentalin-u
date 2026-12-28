@@ -25,36 +25,57 @@ class RecapController extends Controller
         // Owner can filter 'all' or specific branch directly on Recap page
         if ($user->isOwner() && $request->has('branch')) {
             $reqBr = $request->query('branch');
-            session(['owner_branch_id' => is_numeric($reqBr) ? (int) $reqBr : null]);
+            if (is_numeric($reqBr)) {
+                if (! $user->canAccessBranch((int) $reqBr)) {
+                    abort(403);
+                }
+                session(['owner_branch_id' => (int) $reqBr]);
+            } else {
+                session(['owner_branch_id' => null]);
+            }
         }
 
         $activeBranchId = BranchContext::activeBranchId($user);
 
-        $ordersQuery = Booking::query()->whereBetween('pickup_at', [$monthStart, $monthEnd]);
-        $notesQuery = MoneyNote::query()->whereBetween('trans_date', [$monthStart->toDateString(), $monthEnd->toDateString()]);
-        $unitsQuery = Unit::query()->with('branch');
+        $orders = BranchContext::applyScope(
+            Booking::query()->whereBetween('pickup_at', [$monthStart, $monthEnd]),
+            'branch_id',
+            $user
+        )->get();
 
-        if ($activeBranchId !== null) {
-            $ordersQuery->where('branch_id', $activeBranchId);
-            $notesQuery->where('branch_id', $activeBranchId);
-            $unitsQuery->where('branch_id', $activeBranchId);
-        }
+        $notes = BranchContext::applyScope(
+            MoneyNote::query()->whereBetween('trans_date', [$monthStart->toDateString(), $monthEnd->toDateString()]),
+            'branch_id',
+            $user
+        )->get();
 
-        $orders = $ordersQuery->get();
-        $notes = $notesQuery->get();
-        $units = $unitsQuery->orderBy('branch_id')->orderBy('name')->get();
+        $units = BranchContext::applyScope(
+            Unit::query()->with('branch')->orderBy('branch_id')->orderBy('name'),
+            'branch_id',
+            $user
+        )->get();
 
         $totalIn = (int) $notes->where('type', 'income')->sum('amount');
         $qrisIn = (int) $notes->where('type', 'income')->where('payment_method', 'QRIS')->sum('amount');
         $totalOut = (int) $notes->where('type', 'expense')->sum('amount');
 
-        $branches = Branch::query()->orderBy('name')->get();
+        $branches = BranchContext::accessibleBranchesQuery($user)->get();
         $branchComparison = collect();
         $totalsAll = ['orders' => 0, 'income' => 0, 'expense' => 0, 'net' => 0];
 
         if ($user->isOwner()) {
-            $allOrders = Booking::query()->whereBetween('pickup_at', [$monthStart, $monthEnd])->get();
-            $allNotes = MoneyNote::query()->whereBetween('trans_date', [$monthStart->toDateString(), $monthEnd->toDateString()])->get();
+            $allowedIds = $branches->pluck('id')->all();
+
+            $allOrdersQuery = Booking::query()->whereBetween('pickup_at', [$monthStart, $monthEnd]);
+            $allNotesQuery = MoneyNote::query()->whereBetween('trans_date', [$monthStart->toDateString(), $monthEnd->toDateString()]);
+
+            if (! $user->hasAllBranches()) {
+                $allOrdersQuery->whereIn('branch_id', $allowedIds ?: [-1]);
+                $allNotesQuery->whereIn('branch_id', $allowedIds ?: [-1]);
+            }
+
+            $allOrders = $allOrdersQuery->get();
+            $allNotes = $allNotesQuery->get();
 
             $branchComparison = $branches->map(function (Branch $branch) use ($allOrders, $allNotes) {
                 $oCount = $allOrders->where('branch_id', $branch->id)->count();

@@ -22,10 +22,16 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1.5">
         <h1 class="text-lg font-bold mr-2">Jadwal Unit</h1>
-        <a href="{{ route('bookings.index', ['start' => $prevStart, 'status' => $statusFilter, 'q' => $search]) }}" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Sebelumnya</a>
-        <a href="{{ route('bookings.index', ['start' => $todayStart, 'status' => $statusFilter, 'q' => $search]) }}" class="btn btn-xs btn-secondary rounded-full whitespace-nowrap">Hari Ini</a>
-        <a href="{{ route('bookings.index', ['start' => $nextStart, 'status' => $statusFilter, 'q' => $search]) }}" class="btn btn-xs btn-ghost rounded-full whitespace-nowrap">Berikutnya</a>
-        <span class="text-xs opacity-60 ml-1 hidden sm:inline">
+        <a href="{{ route('bookings.index', ['start' => $prevStart, 'status' => $statusFilter, 'pay' => $payFilter, 'q' => $search]) }}" class="btn btn-xs btn-ghost rounded-full">Sebelumnya</a>
+        <a href="{{ route('bookings.index', ['start' => $todayStart, 'status' => $statusFilter, 'pay' => $payFilter, 'q' => $search]) }}" class="btn btn-xs btn-secondary rounded-full">Hari Ini</a>
+        <a href="{{ route('bookings.index', ['start' => $nextStart, 'status' => $statusFilter, 'pay' => $payFilter, 'q' => $search]) }}" class="btn btn-xs btn-ghost rounded-full">Berikutnya</a>
+        <form method="GET" action="{{ route('bookings.index') }}" class="inline-flex items-center">
+          <input type="hidden" name="status" value="{{ $statusFilter }}" />
+          @if($payFilter)<input type="hidden" name="pay" value="{{ $payFilter }}" />@endif
+          @if($search !== '')<input type="hidden" name="q" value="{{ $search }}" />@endif
+          <input type="date" name="start" value="{{ $windowStart->toDateString() }}" onchange="this.form.submit()" aria-label="Filter tanggal kalender" class="input input-xs bg-base-200 border border-base-300 rounded-full w-34 px-2.5" />
+        </form>
+        <span class="text-xs opacity-60 ml-1 hidden md:inline">
           {{ $days->first()->format('d M') }} – {{ $days->last()->format('d M Y') }}
         </span>
       </div>
@@ -45,10 +51,10 @@
 
     <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
       <div class="overflow-x-auto cal-scroll">
-        <div class="min-w-[920px]">
+        <div class="min-w-[780px] sm:min-w-[920px]">
           <!-- Header Tanggal -->
           <div class="flex bg-base-100 border-b border-base-300 text-xs font-semibold">
-            <div class="w-56 sm:w-64 shrink-0 px-3.5 py-2.5 border-r border-base-300">Unit</div>
+            <div class="sticky left-0 z-20 bg-base-100 w-28 sm:w-44 md:w-56 shrink-0 px-2 sm:px-3.5 py-2.5 border-r border-base-300">Unit</div>
             <div class="flex-1 grid grid-cols-7">
               @foreach($days as $day)
                 <div class="px-2 py-2.5 text-center border-r border-base-300 last:border-r-0 {{ $day->isToday() ? 'bg-primary text-primary-content' : 'opacity-75' }}">
@@ -62,10 +68,10 @@
           @forelse($units as $unit)
             @if($unit->status === 'maintenance')
               <div class="flex border-b border-base-300 last:border-b-0 min-h-[48px]">
-                <div class="w-56 sm:w-64 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-2">
-                  <span class="truncate" title="{{ $unit->name }}">{{ $unit->name }}</span>
+                <div class="sticky left-0 z-20 bg-base-200 w-28 sm:w-44 md:w-56 shrink-0 px-2 sm:px-3.5 py-2.5 sm:py-3 border-r border-base-300 text-[11px] sm:text-sm font-medium flex items-center justify-between gap-1 leading-tight">
+                  <span class="line-clamp-2 break-words sm:truncate min-w-0" title="{{ $unit->name }}">{{ $unit->name }}</span>
                   @if($activeBranchId === null && $unit->branch)
-                    <span class="text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
+                    <span class="text-[10px] sm:text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
                   @endif
                 </div>
                 <div class="flex-1 bg-base-100 flex items-center justify-center text-xs opacity-50">Maintenance</div>
@@ -109,10 +115,10 @@
               @endphp
 
               <div class="flex border-b border-base-300 last:border-b-0" style="min-height: {{ $rowHeight }}px;">
-                <div class="w-56 sm:w-64 shrink-0 px-3.5 py-3 border-r border-base-300 text-xs sm:text-sm font-medium flex items-center justify-between gap-2">
-                  <span class="truncate" title="{{ $unit->name }}">{{ $unit->name }}</span>
+                <div class="sticky left-0 z-20 bg-base-200 w-28 sm:w-44 md:w-56 shrink-0 px-2 sm:px-3.5 py-2.5 sm:py-3 border-r border-base-300 text-[11px] sm:text-sm font-medium flex items-center justify-between gap-1 leading-tight">
+                  <span class="line-clamp-2 break-words sm:truncate min-w-0" title="{{ $unit->name }}">{{ $unit->name }}</span>
                   @if($activeBranchId === null && $unit->branch)
-                    <span class="text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
+                    <span class="text-[10px] sm:text-[11px] opacity-50 shrink-0">{{ $unit->branch->code }}</span>
                   @endif
                 </div>
                 <div class="flex-1 relative">
@@ -506,18 +512,27 @@
     }
     let discount = 0;
     let note = '';
+    let multiplier = 1;
 
     if (vc) {
       if (vc.min_duration_hours && hours < vc.min_duration_hours) {
         note = `Voucher ${vc.code} butuh minimal sewa ${vc.min_duration_hours} jam (saat ini ${hours} jam).`;
-      } else if (vc.discount_type === 'fixed') {
-        discount = Math.min(subtotal, vc.discount_value);
-      } else if (vc.discount_type === 'percent') {
-        discount = Math.round(subtotal * (vc.discount_value / 100));
-        if (vc.max_discount) discount = Math.min(discount, vc.max_discount);
-      } else if (vc.discount_type === 'free_duration') {
-        const freeH = Math.min(hours, vc.discount_value);
-        discount = Math.round(((rate / 24) * freeH) / 500) * 500;
+      } else {
+        if (vc.is_multiple) {
+          const base = vc.min_duration_hours || 24;
+          const step = vc.discount_type === 'free_duration' ? (base + vc.discount_value) : base;
+          multiplier = step > 0 ? Math.max(1, Math.floor(hours / step)) : 1;
+        }
+
+        if (vc.discount_type === 'fixed') {
+          discount = Math.min(subtotal, multiplier * vc.discount_value);
+        } else if (vc.discount_type === 'percent') {
+          discount = Math.round(subtotal * (vc.discount_value / 100));
+          if (vc.max_discount) discount = Math.min(discount, multiplier * vc.max_discount);
+        } else if (vc.discount_type === 'free_duration') {
+          const freeH = Math.min(hours, multiplier * vc.discount_value);
+          discount = Math.round(((rate / 24) * freeH) / 500) * 500;
+        }
       }
     }
 
@@ -533,7 +548,7 @@
     const dRow = document.getElementById('sumDiscountRow');
     if (vc && discount > 0) {
       dRow.classList.remove('hidden');
-      document.getElementById('sumDiscountLabel').textContent = `Voucher (${vc.code})`;
+      document.getElementById('sumDiscountLabel').textContent = `Voucher (${vc.code}${multiplier > 1 ? ' • ' + multiplier + 'x' : ''})`;
       document.getElementById('sumDiscountVal').textContent = `- ${fmtRp(discount)}`;
     } else {
       dRow.classList.add('hidden');

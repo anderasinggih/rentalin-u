@@ -3,8 +3,6 @@
 namespace App\Providers;
 
 use App\Core\BranchContext;
-use App\Models\Branch;
-use App\Models\User;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\URL;
@@ -26,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
         View::composer('layouts.app', function ($view) {
             $user = Auth::user();
             $view->with([
-                'navBranches' => $user?->isOwner() ? Branch::query()->orderBy('name')->get() : collect(),
+                'navBranches' => $user?->isOwner() ? BranchContext::accessibleBranchesQuery($user)->get() : collect(),
                 'navActiveBranchId' => BranchContext::activeBranchId($user),
             ]);
         });

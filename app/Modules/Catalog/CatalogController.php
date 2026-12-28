@@ -21,6 +21,7 @@ class CatalogController extends Controller
 
     public function storeUnit(Request $request): RedirectResponse
     {
+        $user = Auth::user();
         $data = $request->validate([
             'branch_id' => ['nullable', 'exists:branches,id'],
             'name' => ['required', 'string', 'max:150'],
@@ -28,7 +29,11 @@ class CatalogController extends Controller
             'half_day_rate' => ['nullable', 'integer', 'min:0'],
         ]);
 
-        $branchId = BranchContext::resolveWriteBranchId(isset($data['branch_id']) ? (int) $data['branch_id'] : null);
+        if (! empty($data['branch_id']) && ! $user->canAccessBranch((int) $data['branch_id'])) {
+            abort(403);
+        }
+
+        $branchId = BranchContext::resolveWriteBranchId(isset($data['branch_id']) ? (int) $data['branch_id'] : null, $user);
         if (! Branch::query()->whereKey($branchId)->where('is_active', true)->exists()) {
             return redirect()->route('settings.index', ['tab' => 'unit'])->withErrors(['branch_id' => 'Cabang sedang dinonaktifkan.']);
         }
@@ -48,8 +53,7 @@ class CatalogController extends Controller
 
     public function updateUnit(Request $request, Unit $unit): RedirectResponse
     {
-        $user = Auth::user();
-        if ($user->isAdminToko() && $unit->branch_id !== $user->branch_id) {
+        if (! Auth::user()->canAccessBranch($unit->branch_id)) {
             abort(403);
         }
 
@@ -72,8 +76,7 @@ class CatalogController extends Controller
 
     public function toggleUnitStatus(Unit $unit): RedirectResponse
     {
-        $user = Auth::user();
-        if ($user->isAdminToko() && $unit->branch_id !== $user->branch_id) {
+        if (! Auth::user()->canAccessBranch($unit->branch_id)) {
             abort(403);
         }
 
@@ -87,8 +90,7 @@ class CatalogController extends Controller
 
     public function destroyUnit(Unit $unit): RedirectResponse
     {
-        $user = Auth::user();
-        if ($user->isAdminToko() && $unit->branch_id !== $user->branch_id) {
+        if (! Auth::user()->canAccessBranch($unit->branch_id)) {
             abort(403);
         }
 
@@ -119,12 +121,21 @@ class CatalogController extends Controller
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'apply_all_branches' => ['nullable', 'boolean'],
+            'is_multiple' => ['nullable', 'boolean'],
             'branch_ids' => ['nullable', 'array'],
             'branch_ids.*' => ['exists:branches,id'],
         ]);
 
-        $applyAll = $user->isOwner() && $request->boolean('apply_all_branches');
-        $branchIds = $user->isAdminToko() ? [$user->branch_id] : array_map('intval', $data['branch_ids'] ?? []);
+        $applyAll = $user->hasAllBranches() && $request->boolean('apply_all_branches');
+        $branchIds = $user->isAdminToko()
+            ? [$user->branch_id]
+            : array_values(array_unique(array_map('intval', $data['branch_ids'] ?? [])));
+
+        foreach ($branchIds as $bid) {
+            if (! $user->canAccessBranch($bid)) {
+                abort(403);
+            }
+        }
 
         if (! $applyAll && empty($branchIds)) {
             return back()->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang.']);
@@ -142,6 +153,7 @@ class CatalogController extends Controller
             'ends_at' => $data['ends_at'] ?? null,
             'apply_all_branches' => $applyAll,
             'is_active' => true,
+            'is_multiple' => $request->boolean('is_multiple'),
         ]);
 
         if (! $applyAll) {
@@ -160,9 +172,7 @@ class CatalogController extends Controller
     public function updateVoucher(Request $request, Voucher $voucher): RedirectResponse
     {
         $user = Auth::user();
-        if ($user->isAdminToko() && ! $voucher->appliesToBranch($user->branch_id)) {
-            abort(403);
-        }
+        $this->authorizeVoucher($voucher);
 
         $data = $request->validate([
             'code' => ['required', 'string', 'max:32', 'unique:vouchers,code,'.$voucher->id],
@@ -175,12 +185,21 @@ class CatalogController extends Controller
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'apply_all_branches' => ['nullable', 'boolean'],
+            'is_multiple' => ['nullable', 'boolean'],
             'branch_ids' => ['nullable', 'array'],
             'branch_ids.*' => ['exists:branches,id'],
         ]);
 
-        $applyAll = $user->isOwner() && $request->boolean('apply_all_branches');
-        $branchIds = $user->isAdminToko() ? [$user->branch_id] : array_map('intval', $data['branch_ids'] ?? []);
+        $applyAll = $user->hasAllBranches() && $request->boolean('apply_all_branches');
+        $branchIds = $user->isAdminToko()
+            ? [$user->branch_id]
+            : array_values(array_unique(array_map('intval', $data['branch_ids'] ?? [])));
+
+        foreach ($branchIds as $bid) {
+            if (! $user->canAccessBranch($bid)) {
+                abort(403);
+            }
+        }
 
         if (! $applyAll && empty($branchIds)) {
             return back()->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang.']);
@@ -197,6 +216,7 @@ class CatalogController extends Controller
             'starts_at' => $data['starts_at'] ?? null,
             'ends_at' => $data['ends_at'] ?? null,
             'apply_all_branches' => $applyAll,
+            'is_multiple' => $request->boolean('is_multiple'),
         ]);
 
         $voucher->branches()->sync($applyAll ? [] : $branchIds);
@@ -213,9 +233,7 @@ class CatalogController extends Controller
     public function toggleVoucher(Voucher $voucher): RedirectResponse
     {
         $user = Auth::user();
-        if ($user->isAdminToko() && ! $voucher->appliesToBranch($user->branch_id)) {
-            abort(403);
-        }
+        $this->authorizeVoucher($voucher);
 
         $voucher->update(['is_active' => ! $voucher->is_active]);
         $state = $voucher->is_active ? 'diaktifkan' : 'dinonaktifkan';
@@ -228,9 +246,7 @@ class CatalogController extends Controller
     public function destroyVoucher(Voucher $voucher): RedirectResponse
     {
         $user = Auth::user();
-        if ($user->isAdminToko() && ! $voucher->appliesToBranch($user->branch_id)) {
-            abort(403);
-        }
+        $this->authorizeVoucher($voucher);
 
         $code = $voucher->code;
         $voucher->delete();
@@ -238,5 +254,24 @@ class CatalogController extends Controller
         ActivityRecorder::record('voucher.deleted', "Menghapus voucher {$code}", $user->branch_id);
 
         return redirect()->route('settings.index', ['tab' => 'voucher'])->with('status', "Voucher {$code} dihapus.");
+    }
+
+    private function authorizeVoucher(Voucher $voucher): void
+    {
+        $user = Auth::user();
+        if ($user->hasAllBranches()) {
+            return;
+        }
+
+        if ($voucher->apply_all_branches) {
+            abort(403, 'Voucher lintas semua cabang hanya dapat diubah Owner Semua Cabang.');
+        }
+
+        $hasOverlap = $voucher->branches()->pluck('branches.id')
+            ->contains(fn ($id) => $user->canAccessBranch((int) $id));
+
+        if (! $hasOverlap) {
+            abort(403);
+        }
     }
 }

@@ -24,8 +24,13 @@ class BookingController extends Controller
 {
     public function index(Request $request): View
     {
+        $user = Auth::user();
         $startParam = $request->query('start');
-        $windowStart = $startParam ? Carbon::parse($startParam)->startOfDay() : now()->subDay()->startOfDay();
+        try {
+            $windowStart = $startParam ? Carbon::parse($startParam)->startOfDay() : now()->subDay()->startOfDay();
+        } catch (\Throwable) {
+            $windowStart = now()->subDay()->startOfDay();
+        }
         $windowEnd = $windowStart->copy()->addDays(7);
 
         $days = collect(range(0, 6))->map(fn (int $i) => $windowStart->copy()->addDays($i));
@@ -91,6 +96,7 @@ class BookingController extends Controller
                 'used_count' => $v->used_count,
                 'apply_all_branches' => $v->apply_all_branches,
                 'branch_ids' => $v->branches->pluck('id')->all(),
+                'is_multiple' => $v->is_multiple,
                 'label' => $v->valueLabel(),
             ]);
 
@@ -104,7 +110,7 @@ class BookingController extends Controller
             'statusFilter' => $statusFilter,
             'payFilter' => $payFilter,
             'waitingCount' => $waitingCount,
-            'qrisBranchIds' => Branch::query()->whereNotNull('qris_static')->get()
+            'qrisBranchIds' => BranchContext::accessibleBranchesQuery($user)->whereNotNull('qris_static')->get()
                 ->filter(fn (Branch $b) => Qris::isValid((string) $b->qris_static))->pluck('id')->values(),
             'search' => $search,
             'readyUnitsJson' => $allReadyUnits->map(fn (Unit $u) => [
@@ -115,8 +121,8 @@ class BookingController extends Controller
                 'half_day_rate' => $u->half_day_rate,
             ])->values(),
             'vouchersJson' => $vouchers->values(),
-            'branches' => Branch::query()->where('is_active', true)->orderBy('name')->get(),
-            'activeBranchId' => BranchContext::activeBranchId(),
+            'branches' => BranchContext::accessibleBranchesQuery($user, true)->get(),
+            'activeBranchId' => BranchContext::activeBranchId($user),
         ]);
     }
 
@@ -138,7 +144,7 @@ class BookingController extends Controller
         $unit = Unit::query()->findOrFail($data['unit_id']);
         $user = Auth::user();
 
-        if ($user->isAdminToko() && $unit->branch_id !== $user->branch_id) {
+        if (! $user->canAccessBranch($unit->branch_id)) {
             abort(403, 'Unit bukan milik cabang Anda.');
         }
 
@@ -267,6 +273,8 @@ class BookingController extends Controller
 
     public function approvePayment(Booking $booking): RedirectResponse
     {
+        $this->authorizeBranch($booking);
+
         if ($booking->payment_status === 'paid') {
             return back()->with('status', 'Pembayaran sudah berstatus lunas.');
         }
@@ -306,6 +314,8 @@ class BookingController extends Controller
 
     public function rejectPayment(Booking $booking): RedirectResponse
     {
+        $this->authorizeBranch($booking);
+
         if ($booking->payment_status !== 'waiting') {
             return back();
         }
@@ -396,9 +406,7 @@ class BookingController extends Controller
 
     private function authorizeBranch(Booking $booking): void
     {
-        $user = Auth::user();
-
-        if ($user->isAdminToko() && $booking->branch_id !== $user->branch_id) {
+        if (! Auth::user()->canAccessBranch($booking->branch_id)) {
             abort(403);
         }
     }
