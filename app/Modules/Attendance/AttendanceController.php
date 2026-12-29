@@ -207,8 +207,15 @@ class AttendanceController extends Controller
                     'photo_filename' => $filename,
                 ]);
 
-            if (! $response->successful() || $response->json('ok') === false) {
-                $errMsg = $response->json('error') ?: 'Gagal mengirim data absensi ke Google Spreadsheet.';
+            if ($response->status() === 401 || $response->status() === 403) {
+                return back()->withErrors([
+                    'apps_script' => 'Google Apps Script menolak akses (403). Di Apps Script, klik Deploy → Manage deployments → Edit → ubah "Who has access" menjadi "Anyone".',
+                ]);
+            }
+
+            if (! $response->successful() || $response->json('ok') !== true) {
+                $errMsg = $response->json('error')
+                    ?: 'Google Apps Script tidak merespons JSON yang valid (HTTP '.$response->status().'). Pastikan akses Web App diset "Anyone".';
 
                 return back()->withErrors(['apps_script' => $errMsg]);
             }
