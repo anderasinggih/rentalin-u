@@ -91,10 +91,19 @@
         <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
           @forelse($units as $u)
             @php $unitEditPayload = ['action' => route('units.update', $u), 'name' => $u->name, 'daily_rate' => $u->daily_rate, 'half_day_rate' => $u->half_day_rate]; @endphp
-            <div class="px-4 py-3 flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <div class="text-sm font-medium truncate">{{ $u->name }}</div>
-                <div class="text-xs opacity-55">
+            <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center justify-between sm:justify-start gap-2">
+                  <div class="text-sm font-medium truncate">{{ $u->name }}</div>
+                  @if($u->status === 'maintenance')
+                    <span class="badge badge-xs badge-neutral shrink-0 sm:hidden">Maintenance</span>
+                  @elseif($u->bookings->isNotEmpty())
+                    <span class="badge badge-xs badge-primary font-semibold shrink-0 sm:hidden">Disewa</span>
+                  @else
+                    <span class="badge badge-xs badge-success font-semibold shrink-0 sm:hidden">Ready</span>
+                  @endif
+                </div>
+                <div class="text-xs opacity-60 leading-relaxed">
                   24 jam Rp {{ number_format($u->daily_rate, 0, ',', '.') }}
                   • 12 jam {{ $u->half_day_rate ? 'Rp '.number_format($u->half_day_rate, 0, ',', '.') : 'otomatis' }}
                   @if($activeBranchId === null && $u->branch)
@@ -103,26 +112,26 @@
                 </div>
               </div>
 
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0 pt-1 sm:pt-0 border-t border-base-300/60 sm:border-t-0">
                 @if($u->status === 'maintenance')
-                  <span class="badge badge-xs badge-neutral">Maintenance</span>
+                  <span class="hidden sm:inline-flex badge badge-xs badge-neutral">Maintenance</span>
                 @elseif($u->bookings->isNotEmpty())
-                  <span class="badge badge-xs badge-primary font-semibold">Disewa</span>
+                  <span class="hidden sm:inline-flex badge badge-xs badge-primary font-semibold">Disewa</span>
                 @else
-                  <span class="badge badge-xs badge-success font-semibold">Ready</span>
+                  <span class="hidden sm:inline-flex badge badge-xs badge-success font-semibold">Ready</span>
                 @endif
 
                 @unless($isReadOnly)
-                  <button type="button" onclick='openUnitModal(@json($unitEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
+                  <button type="button" onclick='openUnitModal(@json($unitEditPayload))' class="btn btn-xs btn-secondary sm:btn-ghost rounded-full">Edit</button>
 
                   <form method="POST" action="{{ route('units.toggle', $u) }}">
                     @csrf @method('PATCH')
-                    <button type="submit" class="btn btn-xs btn-ghost rounded-full">{{ $u->status === 'ready' ? 'Set Maint' : 'Set Ready' }}</button>
+                    <button type="submit" class="btn btn-xs btn-secondary sm:btn-ghost rounded-full">{{ $u->status === 'ready' ? 'Set Maint' : 'Set Ready' }}</button>
                   </form>
 
                   <form method="POST" action="{{ route('units.destroy', $u) }}" onsubmit="return confirm('Hapus unit ini?')">
                     @csrf @method('DELETE')
-                    <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
+                    <button type="submit" class="btn btn-xs btn-ghost rounded-full text-error/80 sm:text-current sm:opacity-50 hover:opacity-100">Hapus</button>
                   </form>
                 @endunless
               </div>
@@ -366,9 +375,9 @@
           <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
             @forelse($branches as $br)
               @php $branchEditPayload = ['action' => route('branches.update', $br), 'name' => $br->name, 'code' => $br->code]; @endphp
-              <div class="px-4 py-3 flex items-center justify-between gap-3">
+              <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div class="min-w-0">
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="font-medium text-sm truncate">{{ $br->name }}</span>
                     <span class="badge badge-xs badge-neutral font-semibold">{{ $br->code }}</span>
                     @unless($br->is_active)
@@ -380,7 +389,7 @@
                   </div>
                 </div>
 
-                <div class="flex items-center gap-1 shrink-0">
+                <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0 pt-1 sm:pt-0 border-t border-base-300/60 sm:border-t-0">
                 <button type="button" onclick='openBranchModal(@json($branchEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
                 @if($isAdmin)
                   <form method="POST" action="{{ route('branches.toggle', $br) }}">
