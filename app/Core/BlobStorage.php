@@ -9,9 +9,14 @@ use Illuminate\Support\Str;
 
 class BlobStorage
 {
+    public static function hasRemoteDriver(): bool
+    {
+        return trim((string) config('services.rentspace_media.upload_url', '')) !== '';
+    }
+
     /**
-     * Unggah file ke Vercel Blob jika BLOB_READ_WRITE_TOKEN tersedia,
-     * atau ke disk public lokal sebagai fallback dev/testing.
+     * Unggah file media ke server RentSpace (RENTSPACE_MEDIA_UPLOAD_URL),
+     * atau ke disk public lokal saat dev/testing agar Vercel tidak terbebani storage/memory.
      *
      * @return array{disk: string, url: string, filename: string, mime_type: ?string, size_bytes: int}
      */
@@ -21,40 +26,42 @@ class BlobStorage
         $mime = $file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream';
         $size = (int) ($file->getSize() ?: 0);
 
-        $token = (string) config('services.vercel_blob.token', '');
-        if ($token !== '') {
-            $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
-            $pathname = trim($folder, '/').'/'.date('Ymd').'/'.Str::lower(Str::random(6)).'-'.$safeName;
+        $uploadUrl = trim((string) config('services.rentspace_media.upload_url', ''));
+        if ($uploadUrl !== '') {
+            $token = trim((string) config('services.rentspace_media.token', ''));
+            $stream = fopen($file->getRealPath(), 'r');
 
-            $headers = [
-                'x-api-version' => '13',
-                'x-vercel-blob-access' => 'public',
-                'x-add-random-suffix' => '1',
-                'x-content-type' => $mime,
-            ];
+            try {
+                $pending = Http::acceptJson()->timeout(30);
+                if ($token !== '') {
+                    $pending = $pending->withToken($token)->withHeaders(['X-Api-Key' => $token]);
+                }
 
-            $parts = explode('_', $token);
-            if (! empty($parts[3])) {
-                $headers['x-vercel-blob-store-id'] = $parts[3];
+                $response = $pending
+                    ->attach('file', $stream, $originalName, ['Content-Type' => $mime])
+                    ->post($uploadUrl, ['folder' => trim($folder, '/')]);
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
             }
 
-            $response = Http::withToken($token)
-                ->withHeaders($headers)
-                ->timeout(20)
-                ->withBody((string) file_get_contents($file->getRealPath()), $mime)
-                ->put('https://vercel.com/api/blob/?pathname='.rawurlencode($pathname));
-
-            if (! $response->successful() || ! $response->json('url')) {
-                throw new \RuntimeException('Gagal mengunggah lampiran ke storage: '.$response->body());
+            $remoteUrl = $response->json('url') ?? $response->json('data.url');
+            if (! $response->successful() || ! is_string($remoteUrl) || $remoteUrl === '') {
+                throw new \RuntimeException('Gagal mengunggah lampiran ke RentSpace: '.$response->body());
             }
 
             return [
-                'disk' => 'vercel_blob',
-                'url' => (string) $response->json('url'),
-                'filename' => $originalName,
-                'mime_type' => $mime,
-                'size_bytes' => $size,
+                'disk' => 'rentspace',
+                'url' => $remoteUrl,
+                'filename' => (string) ($response->json('filename') ?? $response->json('data.filename') ?? $originalName),
+                'mime_type' => (string) ($response->json('mime_type') ?? $response->json('data.mime_type') ?? $mime),
+                'size_bytes' => (int) ($response->json('size_bytes') ?? $response->json('data.size_bytes') ?? $size),
             ];
+        }
+
+        if (app()->environment('production')) {
+            throw new \RuntimeException('Endpoint media RentSpace (RENTSPACE_MEDIA_UPLOAD_URL) belum dikonfigurasi.');
         }
 
         $path = Storage::disk('public')->putFile($folder, $file);
@@ -72,6 +79,26 @@ class BlobStorage
     {
         if ($disk === 'public') {
             Storage::disk('public')->delete($urlOrPath);
+
+            return;
+        }
+
+        if (in_array($disk, ['rentspace', 'external'], true)) {
+            $deleteUrl = trim((string) config('services.rentspace_media.delete_url', ''));
+            if ($deleteUrl === '') {
+                return;
+            }
+
+            $token = trim((string) config('services.rentspace_media.token', ''));
+            try {
+                $pending = Http::acceptJson()->timeout(10);
+                if ($token !== '') {
+                    $pending = $pending->withToken($token)->withHeaders(['X-Api-Key' => $token]);
+                }
+                $pending->post($deleteUrl, ['url' => $urlOrPath]);
+            } catch (\Throwable) {
+                // Best-effort cleanup so DB delete never fails
+            }
 
             return;
         }
@@ -94,7 +121,7 @@ class BlobStorage
                     ->timeout(10)
                     ->post('https://vercel.com/api/blob/delete', ['urls' => [$urlOrPath]]);
             } catch (\Throwable) {
-                // Best-effort cleanup so DB delete never fails
+                // Best-effort cleanup
             }
         }
     }

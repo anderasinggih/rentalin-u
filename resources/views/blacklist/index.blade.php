@@ -35,7 +35,8 @@
         {{ auth()->user()->name }} ({{ auth()->user()->roleLabel() }})
       </span>
     </div>
-    <form method="POST" action="{{ route('blacklist.store') }}" enctype="multipart/form-data" class="space-y-3">
+    <form id="blacklistComposerForm" method="POST" action="{{ route('blacklist.store') }}" enctype="multipart/form-data"
+      data-direct-upload-url="{{ $directUploadUrl ?? '' }}" class="space-y-3">
       @csrf
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
@@ -56,15 +57,89 @@
           class="textarea textarea-bordered w-full bg-base-200 text-sm">{{ old('body') }}</textarea>
       </div>
 
+      <div>
+        <label class="text-xs text-base-content/70 block mb-1">Link Media RentSpace / Eksternal (Opsional, pisahkan baris baru atau koma)</label>
+        <input type="text" name="attachment_urls_text" value="{{ old('attachment_urls_text') }}"
+          placeholder="https://media.rentspace.../bukti.jpg"
+          class="input input-sm input-bordered w-full bg-base-200">
+      </div>
+
+      <div id="directUploadInputs"></div>
+
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
         <div class="min-w-0">
-          <label class="text-xs text-base-content/70 block mb-1">Lampiran Bebas (Foto, PDF, Dokumen - maks 10MB/file)</label>
-          <input type="file" name="files[]" multiple class="file-input file-input-xs file-input-bordered w-full max-w-md bg-base-200">
+          <label class="text-xs text-base-content/70 block mb-1">
+            Unggah File (simpan ke server RentSpace — maks 10MB/file)
+          </label>
+          <input id="blacklistFilesInput" type="file" name="files[]" multiple
+            class="file-input file-input-xs file-input-bordered w-full max-w-md bg-base-200">
+          <p class="text-[11px] text-base-content/50 mt-1">
+            @if($remoteMediaEnabled)
+              Storage aktif: server RentSpace{{ $directUploadUrl ? ' (Direct Upload, hemat memori Vercel)' : '' }}.
+            @else
+              Endpoint upload RentSpace belum diset (RENTSPACE_MEDIA_UPLOAD_URL); gunakan kolom link media di atas saat di server Vercel.
+            @endif
+          </p>
         </div>
-        <button type="submit" class="btn btn-sm btn-primary rounded-full px-5 shrink-0">Posting</button>
+        <button id="blacklistSubmitBtn" type="submit" class="btn btn-sm btn-primary rounded-full px-5 shrink-0">Posting</button>
       </div>
     </form>
   </div>
+
+  @if($directUploadUrl)
+  <script>
+    (function () {
+      const form = document.getElementById('blacklistComposerForm');
+      const fileInput = document.getElementById('blacklistFilesInput');
+      const hiddenBox = document.getElementById('directUploadInputs');
+      const submitBtn = document.getElementById('blacklistSubmitBtn');
+      const uploadUrl = form?.dataset.directUploadUrl;
+      if (!form || !fileInput || !uploadUrl) return;
+
+      let uploading = false;
+      form.addEventListener('submit', async function (e) {
+        if (uploading || !fileInput.files || fileInput.files.length === 0) return;
+        e.preventDefault();
+        uploading = true;
+        const origText = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Mengunggah ke RentSpace...';
+
+        try {
+          hiddenBox.innerHTML = '';
+          for (const file of Array.from(fileInput.files).slice(0, 5)) {
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('folder', 'blacklist');
+            const res = await fetch(uploadUrl, { method: 'POST', body: fd });
+            const json = await res.json();
+            const payload = json.data || json;
+            if (!res.ok || !payload.url) {
+              throw new Error(json.message || 'Gagal mengunggah file ke RentSpace.');
+            }
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'attachment_urls[]';
+            input.value = JSON.stringify({
+              url: payload.url,
+              filename: payload.filename || file.name,
+              mime_type: payload.mime_type || file.type || null,
+              size_bytes: payload.size_bytes || file.size || 0,
+            });
+            hiddenBox.appendChild(input);
+          }
+          fileInput.value = '';
+          form.submit();
+        } catch (err) {
+          uploading = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = origText;
+          alert(err?.message || 'Gagal mengunggah media ke RentSpace.');
+        }
+      });
+    })();
+  </script>
+  @endif
 
   {{-- DAFTAR POSTINGAN --}}
   <div class="space-y-4">

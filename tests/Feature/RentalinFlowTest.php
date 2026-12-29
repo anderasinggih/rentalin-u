@@ -922,5 +922,37 @@ class RentalinFlowTest extends TestCase
             ->deleteJson("/api/blacklist/{$apiPostId}")
             ->assertOk();
         $this->assertDatabaseMissing('blacklist_posts', ['id' => $apiPostId]);
+
+        // RentSpace external media upload & delete relay
+        config()->set('services.rentspace_media.upload_url', 'https://rentspace.example/api/rentalin-media/upload');
+        config()->set('services.rentspace_media.delete_url', 'https://rentspace.example/api/rentalin-media/delete');
+        config()->set('services.rentspace_media.token', 'test-blacklist-token');
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://rentspace.example/api/rentalin-media/upload' => \Illuminate\Support\Facades\Http::response([
+                'url' => 'https://cdn.rentspace.example/blacklist/foto-bukti.jpg',
+                'filename' => 'foto-bukti.jpg',
+                'mime_type' => 'image/jpeg',
+                'size_bytes' => 2048,
+            ], 201),
+            'https://rentspace.example/api/rentalin-media/delete' => \Illuminate\Support\Facades\Http::response(['deleted' => true], 200),
+        ]);
+
+        $remoteFile = \Illuminate\Http\UploadedFile::fake()->image('foto-bukti.jpg');
+        $this->actingAs($adminToko)->post(route('blacklist.store'), [
+            'subject_name' => 'Media RentSpace',
+            'body' => 'File tersimpan di RentSpace',
+            'files' => [$remoteFile],
+        ])->assertRedirect();
+
+        $remotePost = \App\Models\BlacklistPost::where('subject_name', 'Media RentSpace')->firstOrFail();
+        $remoteAtt = $remotePost->attachments()->firstOrFail();
+        $this->assertSame('rentspace', $remoteAtt->disk);
+        $this->assertSame('https://cdn.rentspace.example/blacklist/foto-bukti.jpg', $remoteAtt->url);
+        $this->actingAs($adminToko)->get(route('blacklist.attachment', $remoteAtt))
+            ->assertRedirect('https://cdn.rentspace.example/blacklist/foto-bukti.jpg');
+
+        $this->actingAs($owner)->delete(route('blacklist.destroy', $remotePost))->assertRedirect();
+        \Illuminate\Support\Facades\Http::assertSent(fn ($req) => $req->url() === 'https://rentspace.example/api/rentalin-media/delete');
     }
 }

@@ -43,4 +43,11 @@ return [
         'api_token' => env('BLACKLIST_API_TOKEN'),
     ],
 
+    'rentspace_media' => [
+        'upload_url' => env('RENTSPACE_MEDIA_UPLOAD_URL'),
+        'delete_url' => env('RENTSPACE_MEDIA_DELETE_URL'),
+        'token' => env('RENTSPACE_MEDIA_TOKEN', env('BLACKLIST_API_TOKEN')),
+        'direct_upload' => filter_var(env('RENTSPACE_MEDIA_DIRECT_UPLOAD', false), FILTER_VALIDATE_BOOL),
+    ],
+
 ];

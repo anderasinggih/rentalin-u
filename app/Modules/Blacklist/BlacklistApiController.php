@@ -4,6 +4,7 @@ namespace App\Modules\Blacklist;
 
 use App\Core\BlobStorage;
 use App\Http\Controllers\Controller;
+use App\Models\BlacklistAttachment;
 use App\Models\BlacklistPost;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,6 +87,10 @@ class BlacklistApiController extends Controller
             return response()->json(['message' => 'Isi tulisan/nama atau lampirkan minimal 1 file/URL.'], 422);
         }
 
+        if (! empty($uploadedFiles) && app()->environment('production') && ! BlobStorage::hasRemoteDriver()) {
+            return response()->json(['message' => 'Media disimpan di RentSpace. Kirim attachment_urls[] atau konfigurasi RENTSPACE_MEDIA_UPLOAD_URL.'], 422);
+        }
+
         $post = BlacklistPost::create([
             'source' => strtolower(trim((string) ($data['source'] ?? 'rentspace'))),
             'external_id' => $data['external_id'] ?? null,
@@ -101,19 +106,7 @@ class BlacklistApiController extends Controller
             $post->attachments()->create(BlobStorage::upload($file, 'blacklist'));
         }
 
-        foreach ($externalUrls as $item) {
-            $url = is_array($item) ? (string) ($item['url'] ?? '') : (string) $item;
-            if (! filter_var($url, FILTER_VALIDATE_URL)) {
-                continue;
-            }
-            $post->attachments()->create([
-                'disk' => 'external',
-                'url' => $url,
-                'filename' => is_array($item) && ! empty($item['filename']) ? (string) $item['filename'] : (basename(parse_url($url, PHP_URL_PATH) ?: '') ?: 'lampiran'),
-                'mime_type' => is_array($item) ? ($item['mime_type'] ?? null) : null,
-                'size_bytes' => is_array($item) ? (int) ($item['size_bytes'] ?? 0) : 0,
-            ]);
-        }
+        BlacklistAttachment::attachExternalItems($post, $externalUrls);
 
         $post->load(['attachments', 'comments']);
 

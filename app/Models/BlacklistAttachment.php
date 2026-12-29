@@ -21,11 +21,41 @@ class BlacklistAttachment extends Model
 
     public function publicUrl(): string
     {
-        if (in_array($this->disk, ['vercel_blob', 'external'], true)) {
+        if (in_array($this->disk, ['rentspace', 'vercel_blob', 'external'], true)) {
             return $this->url;
         }
 
         return route('blacklist.attachment', $this);
+    }
+
+    /**
+     * @param  array<int, string|array<string, mixed>>  $items
+     */
+    public static function attachExternalItems(BlacklistPost $post, array $items): void
+    {
+        foreach ($items as $item) {
+            if (is_string($item) && str_starts_with(trim($item), '{')) {
+                $decoded = json_decode($item, true);
+                if (is_array($decoded)) {
+                    $item = $decoded;
+                }
+            }
+
+            $url = is_array($item) ? (string) ($item['url'] ?? '') : trim((string) $item);
+            if (! filter_var($url, FILTER_VALIDATE_URL)) {
+                continue;
+            }
+
+            $post->attachments()->create([
+                'disk' => 'rentspace',
+                'url' => $url,
+                'filename' => is_array($item) && ! empty($item['filename'])
+                    ? (string) $item['filename']
+                    : (basename(parse_url($url, PHP_URL_PATH) ?: '') ?: 'lampiran'),
+                'mime_type' => is_array($item) ? ($item['mime_type'] ?? null) : null,
+                'size_bytes' => is_array($item) ? (int) ($item['size_bytes'] ?? 0) : 0,
+            ]);
+        }
     }
 
     public function humanSize(): string

@@ -50,6 +50,10 @@ class BlacklistController extends Controller
             'search' => $search,
             'source' => $source,
             'totalPosts' => BlacklistPost::query()->count(),
+            'remoteMediaEnabled' => BlobStorage::hasRemoteDriver(),
+            'directUploadUrl' => config('services.rentspace_media.direct_upload')
+                ? config('services.rentspace_media.upload_url')
+                : null,
         ]);
     }
 
@@ -61,13 +65,24 @@ class BlacklistController extends Controller
             'body' => ['nullable', 'string', 'max:5000'],
             'files' => ['nullable', 'array', 'max:5'],
             'files.*' => ['file', 'max:10240'],
+            'attachment_urls' => ['nullable', 'array', 'max:5'],
+            'attachment_urls.*' => ['nullable', 'string', 'max:2000'],
+            'attachment_urls_text' => ['nullable', 'string', 'max:4000'],
         ]);
 
         $uploadedFiles = $request->file('files', []);
+        if (! empty($uploadedFiles) && app()->environment('production') && ! BlobStorage::hasRemoteDriver()) {
+            return back()
+                ->withErrors(['files' => 'Media disimpan di server RentSpace. Set RENTSPACE_MEDIA_UPLOAD_URL terlebih dahulu atau tempel link URL file.'])
+                ->withInput();
+        }
+
+        $pastedUrls = preg_split('/[\r\n,]+/', (string) ($data['attachment_urls_text'] ?? '')) ?: [];
+        $externalItems = array_values(array_filter(array_merge($data['attachment_urls'] ?? [], $pastedUrls)));
         $hasText = ! empty(trim((string) ($data['subject_name'] ?? ''))) || ! empty(trim((string) ($data['body'] ?? '')));
 
-        if (! $hasText && empty($uploadedFiles)) {
-            return back()->withErrors(['body' => 'Isi tulisan/nama atau unggah minimal 1 file lampiran.'])->withInput();
+        if (! $hasText && empty($uploadedFiles) && empty($externalItems)) {
+            return back()->withErrors(['body' => 'Isi tulisan/nama, unggah file, atau tempel URL lampiran.'])->withInput();
         }
 
         $user = Auth::user();
@@ -99,6 +114,7 @@ class BlacklistController extends Controller
             $stored = BlobStorage::upload($file, 'blacklist');
             $post->attachments()->create($stored);
         }
+        BlacklistAttachment::attachExternalItems($post, $externalItems);
 
         $label = $post->subject_name ?: ($post->subject_phone ?: 'Postingan');
         ActivityRecorder::record('blacklist.created', "Membuat postingan blacklist: {$label}", $post->branch_id);
@@ -162,7 +178,7 @@ class BlacklistController extends Controller
 
     public function downloadAttachment(BlacklistAttachment $attachment): Response
     {
-        if (in_array($attachment->disk, ['vercel_blob', 'external'], true)) {
+        if (in_array($attachment->disk, ['rentspace', 'vercel_blob', 'external'], true)) {
             return redirect()->away($attachment->url);
         }
 
