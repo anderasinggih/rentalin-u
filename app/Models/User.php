@@ -37,9 +37,17 @@ class User extends Authenticatable
         return $this->belongsToMany(Branch::class, 'branch_user');
     }
 
+    public function isAdministrator(): bool
+    {
+        return $this->role === 'administrator';
+    }
+
+    /**
+     * Hak manajerial (Owner klien dan Administrator platform).
+     */
     public function isOwner(): bool
     {
-        return $this->role === 'owner';
+        return in_array($this->role, ['administrator', 'owner'], true);
     }
 
     public function isAdminToko(): bool
@@ -47,8 +55,21 @@ class User extends Authenticatable
         return $this->role === 'admin_toko';
     }
 
+    public function roleLabel(): string
+    {
+        return match ($this->role) {
+            'administrator' => 'Administrator',
+            'owner' => 'Owner',
+            default => 'Admin Toko',
+        };
+    }
+
     public function hasAllBranches(): bool
     {
+        if ($this->isAdministrator()) {
+            return true;
+        }
+
         return $this->isOwner() && (bool) $this->all_branches;
     }
 

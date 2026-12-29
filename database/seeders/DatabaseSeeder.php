@@ -19,6 +19,14 @@ class DatabaseSeeder extends Seeder
         $jog = Branch::create(['code' => 'JOG', 'name' => 'Yogyakarta', 'is_active' => true]);
         $smg = Branch::create(['code' => 'SMG', 'name' => 'Semarang', 'is_active' => true]);
 
+        User::updateOrCreate(['email' => 'anderasinggih1@gmail.com'], [
+            'branch_id' => null,
+            'name' => 'Andera (Administrator)',
+            'password' => 'Lalalaisa12345',
+            'role' => 'administrator',
+            'all_branches' => true,
+        ]);
+
         $owner = User::create([
             'branch_id' => null,
             'name' => 'Andera (Owner)',

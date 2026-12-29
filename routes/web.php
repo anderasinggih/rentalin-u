@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Activity\ActivityController;
+use App\Modules\Admin\AnalyticsController;
 use App\Modules\Auth\AuthController;
 use App\Modules\Booking\BookingController;
 use App\Modules\Catalog\CatalogController;
@@ -61,20 +62,29 @@ Route::middleware(['auth', 'branch.active'])->group(function () {
     // Owner-only Branch Switcher & Master Management
     Route::middleware('owner')->group(function () {
         Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('owner.switch-branch');
-        Route::post('/branches', [AuthController::class, 'storeBranch'])->name('branches.store');
         Route::put('/branches/{branch}', [AuthController::class, 'updateBranch'])->name('branches.update');
-        Route::patch('/branches/{branch}/toggle', [AuthController::class, 'toggleBranch'])->name('branches.toggle');
-        Route::delete('/branches/{branch}', [AuthController::class, 'destroyBranch'])->name('branches.destroy');
         Route::post('/users', [AuthController::class, 'storeUser'])->name('users.store');
         Route::put('/users/{user}', [AuthController::class, 'updateUser'])->name('users.update');
         Route::delete('/users/{user}', [AuthController::class, 'destroyUser'])->name('users.destroy');
 
-        // ACC / tolak pembayaran QRIS (hanya Owner)
+        // ACC / tolak pembayaran QRIS (hanya Owner / Administrator)
         Route::post('/pesanan/{booking}/bayar/acc', [BookingController::class, 'approvePayment'])->name('bookings.pay.approve');
         Route::post('/pesanan/{booking}/bayar/tolak', [BookingController::class, 'rejectPayment'])->name('bookings.pay.reject');
 
-        // Simpan / hapus QRIS statis (hanya Owner)
+        // Simpan / hapus QRIS statis (hanya Owner / Administrator)
         Route::post('/pengaturan/qris', [SettingsController::class, 'saveQris'])->name('settings.qris');
         Route::delete('/pengaturan/qris/{branch}', [SettingsController::class, 'deleteQris'])->name('settings.qris.destroy');
+    });
+
+    // Administrator-only Platform Management, Analytics & CRM Profiling
+    Route::middleware('administrator')->group(function () {
+        Route::post('/branches', [AuthController::class, 'storeBranch'])->name('branches.store');
+        Route::patch('/branches/{branch}/toggle', [AuthController::class, 'toggleBranch'])->name('branches.toggle');
+        Route::delete('/branches/{branch}', [AuthController::class, 'destroyBranch'])->name('branches.destroy');
+
+        Route::get('/analisis', [AnalyticsController::class, 'index'])->name('admin.analytics');
+        Route::put('/analisis/cabang/{branch}/crm', [AnalyticsController::class, 'updateBranchCrm'])->name('admin.branch.crm');
+        Route::post('/analisis/cabang/{branch}/perpanjang', [AnalyticsController::class, 'renewBranch'])->name('admin.branch.renew');
+        Route::put('/analisis/penyewa', [AnalyticsController::class, 'upsertCustomerProfile'])->name('admin.customer.upsert');
     });
 });

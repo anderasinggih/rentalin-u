@@ -56,9 +56,14 @@ class RentalinFlowTest extends TestCase
 
     public function test_owner_can_manage_branches_users_and_switch_recap_scope(): void
     {
+        $admin = User::where('email', 'anderasinggih1@gmail.com')->firstOrFail();
         $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
 
-        $this->actingAs($owner)->post(route('branches.store'), [
+        // Klien (Owner) dilarang menambah, menonaktifkan, atau menghapus cabang
+        $this->actingAs($owner)->post(route('branches.store'), ['name' => 'Solo', 'code' => 'SLO'])->assertForbidden();
+
+        // Hanya Administrator yang dapat menambah cabang
+        $this->actingAs($admin)->post(route('branches.store'), [
             'name' => 'Solo',
             'code' => 'SLO',
         ])->assertRedirect();
@@ -91,20 +96,23 @@ class RentalinFlowTest extends TestCase
         $this->actingAs($adminPwt)->delete(route('branches.destroy', $solo))->assertForbidden();
         $this->actingAs($adminPwt)->delete(route('users.destroy', $adminPwt))->assertForbidden();
 
-        // Owner bisa edit & nonaktifkan cabang; admin toko dilarang
+        // Owner bisa edit cabang; admin toko dilarang; nonaktifkan/hapus cabang hanya Administrator
         $this->actingAs($adminPwt)->put(route('branches.update', $solo), ['name' => 'X', 'code' => 'X'])->assertForbidden();
         $this->actingAs($owner)->put(route('branches.update', $solo), ['name' => 'Solo Baru', 'code' => 'slb'])->assertRedirect();
         $this->assertDatabaseHas('branches', ['id' => $solo->id, 'name' => 'Solo Baru', 'code' => 'SLB']);
         $this->actingAs($owner)->put(route('branches.update', $solo), ['name' => 'Solo', 'code' => 'PWT'])->assertSessionHasErrors('code');
 
-        $this->actingAs($owner)->patch(route('branches.toggle', $pwt))->assertRedirect();
+        $this->actingAs($owner)->patch(route('branches.toggle', $pwt))->assertForbidden();
+        $this->actingAs($owner)->delete(route('branches.destroy', $solo))->assertForbidden();
+
+        // Administrator menonaktifkan cabang -> admin cabang otomatis ditolak masuk
+        $this->actingAs($admin)->patch(route('branches.toggle', $pwt))->assertRedirect();
         $this->assertFalse($pwt->fresh()->is_active);
-        // Admin cabang nonaktif otomatis ditolak masuk
         $this->post(route('logout'));
         $this->post(route('login.attempt'), ['email' => 'pwt@rentalin.test', 'password' => 'password'])->assertSessionHasErrors('email');
         $this->assertGuest();
         $this->actingAs(User::find($adminPwt->id))->get(route('bookings.index'))->assertRedirect(route('login'));
-        $this->actingAs($owner)->patch(route('branches.toggle', $pwt))->assertRedirect();
+        $this->actingAs($admin)->patch(route('branches.toggle', $pwt))->assertRedirect();
         $this->assertTrue($pwt->fresh()->is_active);
 
         // Owner tidak bisa menghapus akunnya sendiri
@@ -115,14 +123,14 @@ class RentalinFlowTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'pwt@rentalin.test']);
         $this->assertDatabaseHas('bookings', ['customer_name' => 'Dimas Pratama', 'created_by' => $owner->id]);
 
-        // Owner bisa menghapus cabang beserta data terasosiasi tanpa error FK
+        // Hanya Administrator yang bisa menghapus cabang beserta data terasosiasi tanpa error FK
         $jog = Branch::where('code', 'JOG')->firstOrFail();
-        $this->actingAs($owner)->delete(route('branches.destroy', $jog))->assertRedirect();
+        $this->actingAs($admin)->delete(route('branches.destroy', $jog))->assertRedirect();
         $this->assertDatabaseMissing('branches', ['code' => 'JOG']);
         $this->assertDatabaseMissing('users', ['email' => 'jog@rentalin.test']);
 
-        $this->actingAs($owner)->delete(route('branches.destroy', $solo))->assertRedirect();
-        $this->assertDatabaseMissing('branches', ['code' => 'SLO']);
+        $this->actingAs($admin)->delete(route('branches.destroy', $solo))->assertRedirect();
+        $this->assertDatabaseMissing('branches', ['code' => 'SLB']);
     }
 
     public function test_owner_and_branch_admin_activity_log_isolation_and_search(): void
@@ -591,5 +599,85 @@ class RentalinFlowTest extends TestCase
             ->assertSee('type="date" name="start" value="'.$targetDate.'"', false)
             ->assertSee('sticky left-0 z-20', false)
             ->assertSee('w-28 sm:w-44 md:w-56', false);
+    }
+
+    public function test_administrator_analytics_crm_and_client_isolation(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+        $pwt = Branch::where('code', 'PWT')->firstOrFail();
+
+        // Klien (Owner) & Admin Toko tidak bisa melihat atau mengakses menu Analisis & CRM, maupun membuat role administrator
+        $this->actingAs($owner)->get(route('admin.analytics'))->assertForbidden();
+        $this->actingAs($adminPwt)->get(route('admin.analytics'))->assertForbidden();
+
+        $this->actingAs($owner)->get(route('bookings.index'))
+            ->assertOk()
+            ->assertDontSee('Analisis &amp; CRM', false);
+
+        $this->actingAs($owner)->get(route('settings.index', ['tab' => 'cabang']))
+            ->assertOk()
+            ->assertDontSee('anderasinggih1@gmail.com')
+            ->assertDontSee('value="administrator"', false);
+
+        $this->actingAs($owner)->post(route('users.store'), [
+            'name' => 'Fake Admin',
+            'email' => 'fakeadmin@rentalin.test',
+            'password' => 'password123',
+            'role' => 'administrator',
+        ])->assertForbidden();
+
+        $admin = User::where('email', 'anderasinggih1@gmail.com')->firstOrFail();
+        $this->actingAs($owner)->delete(route('users.destroy', $admin))->assertForbidden();
+
+        // Login sebagai Administrator utama dengan password yang ditentukan user
+        $this->post(route('logout'));
+        $this->post(route('login.attempt'), [
+            'email' => 'anderasinggih1@gmail.com',
+            'password' => 'Lalalaisa12345',
+        ])->assertRedirect(route('bookings.index'));
+
+        $this->actingAs($admin)->get(route('bookings.index'))
+            ->assertOk()
+            ->assertSee('Analisis &amp; CRM', false);
+
+        $this->actingAs($admin)->get(route('admin.analytics'))
+            ->assertOk()
+            ->assertSee('CRM Klien &amp; Cabang', false)
+            ->assertSee('CRM Profiling Penyewa')
+            ->assertSee('Dimas Pratama');
+
+        // Administrator mengisi CRM B2B cabang & perpanjang +1 bulan
+        $this->actingAs($admin)->put(route('admin.branch.crm', $pwt), [
+            'pic_name' => 'Mas Andera Klien',
+            'pic_phone' => '081234567890',
+            'monthly_fee' => 150000,
+            'billing_status' => 'active',
+            'next_billing_at' => now()->addDays(5)->toDateString(),
+            'crm_notes' => 'Langganan paket standar',
+        ])->assertRedirect(route('admin.analytics'));
+
+        $this->assertDatabaseHas('branches', [
+            'id' => $pwt->id,
+            'pic_name' => 'Mas Andera Klien',
+            'monthly_fee' => 150000,
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.branch.renew', $pwt))->assertRedirect(route('admin.analytics'));
+        $this->assertTrue($pwt->fresh()->next_billing_at->greaterThan(now()->addDays(25)));
+
+        // Administrator mengisi CRM Profiling penyewa
+        $this->actingAs($admin)->put(route('admin.customer.upsert'), [
+            'identifier' => 'tel:6281234567801',
+            'display_name' => 'Dimas Pratama',
+            'phone' => '081234567801',
+            'segment' => 'vip',
+            'notes' => 'Langganan tetap tiap akhir pekan',
+        ])->assertRedirect(route('admin.analytics'));
+
+        $this->actingAs($admin)->get(route('admin.analytics', ['cs' => 'vip']))
+            ->assertOk()
+            ->assertSee('Dimas Pratama')
+            ->assertSee('Langganan tetap tiap akhir pekan');
     }
 }

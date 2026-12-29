@@ -97,6 +97,9 @@ class SettingsController extends Controller
         $users = collect();
         if ($user->isOwner()) {
             $usersQuery = User::query()->with(['branch', 'branches:id,name,code'])->orderBy('role')->orderBy('name');
+            if (! $user->isAdministrator()) {
+                $usersQuery->where('role', '!=', 'administrator');
+            }
             if (! $user->hasAllBranches()) {
                 $usersQuery->where(function ($q) use ($user, $allowedBranchIds) {
                     $q->where('id', $user->id)

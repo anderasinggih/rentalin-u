@@ -42,6 +42,9 @@
           <a href="{{ route('recap.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('recap.*') ? 'btn-primary' : 'btn-ghost' }}">Rekap</a>
           <a href="{{ route('activity.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('activity.*') ? 'btn-primary' : 'btn-ghost' }}">Aktivitas</a>
           <a href="{{ route('settings.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('settings.*', 'catalog.*') ? 'btn-primary' : 'btn-ghost' }}">Pengaturan</a>
+          @if(auth()->user()->isAdministrator())
+            <a href="{{ route('admin.analytics') }}" class="btn btn-sm rounded-full {{ request()->routeIs('admin.*') ? 'btn-primary' : 'btn-ghost' }}">Analisis &amp; CRM</a>
+          @endif
         </nav>
       </div>
 
@@ -112,16 +115,19 @@
 
   <!-- NATIVE iOS-STYLE BOTTOM TAB BAR (MOBILE ONLY) -->
   <nav aria-label="Navigasi Utama" class="fixed bottom-0 inset-x-0 z-40 md:hidden bg-base-100 border-t border-base-300 ios-tabbar no-print">
-    <div class="grid grid-cols-5 h-14 max-w-lg mx-auto px-1">
-      @php
-        $tabs = [
-          ['route' => 'bookings.index', 'match' => 'bookings.*', 'label' => 'Pesanan'],
-          ['route' => 'finance.index', 'match' => 'finance.*', 'label' => 'Kas'],
-          ['route' => 'recap.index', 'match' => 'recap.*', 'label' => 'Rekap'],
-          ['route' => 'activity.index', 'match' => 'activity.*', 'label' => 'Aktivitas'],
-          ['route' => 'settings.index', 'match' => 'settings.*', 'label' => 'Pengaturan'],
-        ];
-      @endphp
+    @php
+      $tabs = [
+        ['route' => 'bookings.index', 'match' => 'bookings.*', 'label' => 'Pesanan'],
+        ['route' => 'finance.index', 'match' => 'finance.*', 'label' => 'Kas'],
+        ['route' => 'recap.index', 'match' => 'recap.*', 'label' => 'Rekap'],
+        ['route' => 'activity.index', 'match' => 'activity.*', 'label' => 'Aktivitas'],
+        ['route' => 'settings.index', 'match' => 'settings.*', 'label' => 'Pengaturan'],
+      ];
+      if (auth()->user()->isAdministrator()) {
+        $tabs[] = ['route' => 'admin.analytics', 'match' => 'admin.*', 'label' => 'Analisis'];
+      }
+    @endphp
+    <div class="grid {{ auth()->user()->isAdministrator() ? 'grid-cols-6' : 'grid-cols-5' }} h-14 max-w-lg mx-auto px-1">
       @foreach($tabs as $t)
         @php $isActive = request()->routeIs($t['match']); @endphp
         <a href="{{ route($t['route']) }}"
@@ -173,7 +179,7 @@
       <div class="flex items-center justify-between">
         <div>
           <div class="font-bold text-sm">{{ auth()->user()->name }}</div>
-          <div class="text-xs opacity-60">{{ auth()->user()->isOwner() ? 'Owner' : 'Admin Cabang ' . (auth()->user()->branch?->name ?? '') }}</div>
+          <div class="text-xs opacity-60">{{ auth()->user()->isAdministrator() ? 'Administrator' : (auth()->user()->isOwner() ? 'Owner' : 'Admin Cabang ' . (auth()->user()->branch?->name ?? '')) }}</div>
         </div>
         <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
       </div>

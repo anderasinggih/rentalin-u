@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAdministrator;
 use App\Http\Middleware\EnsureBranchActive;
 use App\Http\Middleware\EnsureOwner;
 use Illuminate\Foundation\Application;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
         $middleware->alias([
+            'administrator' => EnsureAdministrator::class,
             'owner' => EnsureOwner::class,
             'branch.active' => EnsureBranchActive::class,
         ]);

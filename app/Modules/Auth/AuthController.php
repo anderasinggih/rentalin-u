@@ -39,7 +39,13 @@ class AuthController extends Controller
         if (Auth::user()->isAdminToko() && Auth::user()->branch && ! Auth::user()->branch->is_active) {
             Auth::logout();
 
-            return back()->withErrors(['email' => 'Cabang Anda sedang dinonaktifkan. Hubungi Owner.'])->onlyInput('email');
+            return back()->withErrors(['email' => 'Cabang Anda sedang dinonaktifkan. Hubungi Administrator.'])->onlyInput('email');
+        }
+
+        if (Auth::user()->isOwner() && ! Auth::user()->hasAllBranches() && Auth::user()->branches()->exists() && ! Auth::user()->branches()->where('is_active', true)->exists()) {
+            Auth::logout();
+
+            return back()->withErrors(['email' => 'Semua cabang akun Anda sedang dinonaktifkan. Hubungi Administrator.'])->onlyInput('email');
         }
 
         $request->session()->regenerate();
@@ -76,8 +82,8 @@ class AuthController extends Controller
 
     public function storeBranch(Request $request): RedirectResponse
     {
-        if (! Auth::user()->hasAllBranches()) {
-            abort(403, 'Hanya Owner Semua Cabang yang dapat menambah cabang.');
+        if (! Auth::user()->isAdministrator()) {
+            abort(403, 'Hanya Administrator yang dapat menambah cabang.');
         }
 
         $data = $request->validate([
@@ -119,8 +125,8 @@ class AuthController extends Controller
 
     public function toggleBranch(Branch $branch): RedirectResponse
     {
-        if (! Auth::user()->canAccessBranch($branch->id)) {
-            abort(403);
+        if (! Auth::user()->isAdministrator()) {
+            abort(403, 'Hanya Administrator yang dapat mengaktifkan atau menonaktifkan cabang.');
         }
 
         if ($branch->is_active && Branch::query()->where('is_active', true)->count() <= 1) {
@@ -138,8 +144,8 @@ class AuthController extends Controller
 
     public function destroyBranch(Branch $branch): RedirectResponse
     {
-        if (! Auth::user()->hasAllBranches()) {
-            abort(403, 'Hanya Owner Semua Cabang yang dapat menghapus cabang.');
+        if (! Auth::user()->isAdministrator()) {
+            abort(403, 'Hanya Administrator yang dapat menghapus cabang.');
         }
 
         if (Branch::query()->count() <= 1) {
@@ -187,15 +193,34 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
-            'role' => ['required', 'in:owner,admin_toko'],
+            'role' => ['required', 'in:administrator,owner,admin_toko'],
             'branch_id' => ['nullable', 'exists:branches,id'],
             'all_branches' => ['nullable', 'boolean'],
             'branch_ids' => ['nullable', 'array'],
             'branch_ids.*' => ['exists:branches,id'],
         ]);
 
+        if ($data['role'] === 'administrator') {
+            if (! $actor->isAdministrator()) {
+                abort(403, 'Hanya Administrator yang dapat membuat akun Administrator.');
+            }
+
+            $user = User::create([
+                'name' => trim($data['name']),
+                'email' => strtolower(trim($data['email'])),
+                'password' => $data['password'],
+                'role' => 'administrator',
+                'branch_id' => null,
+                'all_branches' => true,
+            ]);
+
+            ActivityRecorder::record('user.created', "Membuat akun {$user->name} (administrator)", null);
+
+            return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} berhasil dibuat.");
+        }
+
         if (! $actor->hasAllBranches() && $data['role'] === 'owner') {
-            abort(403, 'Hanya Owner Semua Cabang yang dapat membuat akun Owner.');
+            abort(403, 'Hanya Owner Semua Cabang atau Administrator yang dapat membuat akun Owner.');
         }
 
         if ($data['role'] === 'owner') {
@@ -255,12 +280,16 @@ class AuthController extends Controller
         $actor = Auth::user();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'role' => ['required', 'in:owner,admin_toko'],
+            'role' => ['required', 'in:administrator,owner,admin_toko'],
             'branch_id' => ['nullable', 'exists:branches,id'],
             'all_branches' => ['nullable', 'boolean'],
             'branch_ids' => ['nullable', 'array'],
             'branch_ids.*' => ['exists:branches,id'],
         ]);
+
+        if (! $actor->isAdministrator() && ($user->isAdministrator() || $data['role'] === 'administrator')) {
+            abort(403, 'Hanya Administrator yang dapat mengelola akun Administrator.');
+        }
 
         if (! $actor->hasAllBranches()) {
             if ($user->isOwner() || $data['role'] === 'owner' || ! ($user->branch_id && $actor->canAccessBranch($user->branch_id))) {
@@ -268,9 +297,28 @@ class AuthController extends Controller
             }
         }
 
-        if ((int) $user->id === (int) $actor->id && $data['role'] !== 'owner') {
+        if ((int) $user->id === (int) $actor->id && $user->isAdministrator() && $data['role'] !== 'administrator') {
+            return redirect()->route('settings.index', ['tab' => 'cabang'])
+                ->withErrors(['role' => 'Tidak bisa menurunkan role Administrator Anda sendiri.']);
+        }
+
+        if ((int) $user->id === (int) $actor->id && $user->role === 'owner' && $data['role'] !== 'owner') {
             return redirect()->route('settings.index', ['tab' => 'cabang'])
                 ->withErrors(['role' => 'Tidak bisa menurunkan role akun Anda sendiri.']);
+        }
+
+        if ($data['role'] === 'administrator') {
+            $user->update([
+                'name' => trim($data['name']),
+                'role' => 'administrator',
+                'branch_id' => null,
+                'all_branches' => true,
+            ]);
+            $user->branches()->sync([]);
+
+            ActivityRecorder::record('user.updated', "Memperbarui akun {$user->name} (administrator)", null);
+
+            return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} diperbarui.");
         }
 
         if ($data['role'] === 'owner') {
@@ -324,6 +372,10 @@ class AuthController extends Controller
         if ((int) $user->id === (int) $actor->id) {
             return redirect()->route('settings.index', ['tab' => 'cabang'])
                 ->withErrors(['user' => 'Tidak bisa menghapus akun Anda sendiri yang sedang digunakan.']);
+        }
+
+        if (! $actor->isAdministrator() && $user->isAdministrator()) {
+            abort(403, 'Hanya Administrator yang dapat menghapus akun Administrator.');
         }
 
         if (! $actor->hasAllBranches()) {

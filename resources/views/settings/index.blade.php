@@ -4,6 +4,7 @@
 
 @section('content')
   @php
+    $isAdmin = auth()->user()->isAdministrator();
     $isOwner = auth()->user()->isOwner();
     $isAllBranches = auth()->user()->hasAllBranches();
     $subTabs = [
@@ -334,7 +335,7 @@
         <div class="lg:col-span-5 space-y-3">
           <h2 class="text-base font-bold">Cabang Toko</h2>
 
-          @if($isAllBranches)
+          @if($isAdmin)
             <form method="POST" action="{{ route('branches.store') }}" class="flex flex-wrap sm:flex-nowrap gap-2">
               @csrf
               <input name="name" type="text" required placeholder="Nama cabang baru (mis: Semarang)" class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 w-auto min-w-0 px-4" />
@@ -362,15 +363,17 @@
 
                 <div class="flex items-center gap-1 shrink-0">
                 <button type="button" onclick='openBranchModal(@json($branchEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
-                <form method="POST" action="{{ route('branches.toggle', $br) }}">
-                  @csrf @method('PATCH')
-                  <button type="submit" class="btn btn-xs rounded-full {{ $br->is_active ? 'btn-ghost' : 'btn-success' }}">{{ $br->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                </form>
-                @if($isAllBranches && $branches->count() > 1)
-                  <form method="POST" action="{{ route('branches.destroy', $br) }}" onsubmit="return confirm('Hapus cabang {{ $br->name }} beserta unit, pesanan, catatan keuangan, dan akun admin cabangnya?')">
-                    @csrf @method('DELETE')
-                    <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
+                @if($isAdmin)
+                  <form method="POST" action="{{ route('branches.toggle', $br) }}">
+                    @csrf @method('PATCH')
+                    <button type="submit" class="btn btn-xs rounded-full {{ $br->is_active ? 'btn-ghost' : 'btn-success' }}">{{ $br->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
                   </form>
+                  @if($branches->count() > 1)
+                    <form method="POST" action="{{ route('branches.destroy', $br) }}" onsubmit="return confirm('Hapus cabang {{ $br->name }} beserta unit, pesanan, catatan keuangan, dan akun admin cabangnya?')">
+                      @csrf @method('DELETE')
+                      <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
+                    </form>
+                  @endif
                 @endif
                 </div>
               </div>
@@ -408,6 +411,9 @@
                   <option value="admin_toko">Admin Toko</option>
                   @if($isAllBranches)
                     <option value="owner">Owner</option>
+                  @endif
+                  @if($isAdmin)
+                    <option value="administrator">Administrator</option>
                   @endif
                 </select>
               </div>
@@ -479,17 +485,17 @@
                       <td class="text-sm font-medium whitespace-nowrap">{{ $u->name }}</td>
                       <td class="text-xs opacity-75 whitespace-nowrap">{{ $u->email }}</td>
                       <td class="whitespace-nowrap">
-                        <span class="badge badge-xs {{ $u->isOwner() ? 'badge-primary' : 'badge-neutral' }} font-semibold">
-                          {{ $u->isOwner() ? 'Owner' : 'Admin Toko' }}
+                        <span class="badge badge-xs {{ $u->isAdministrator() ? 'badge-warning' : ($u->isOwner() ? 'badge-primary' : 'badge-neutral') }} font-semibold">
+                          {{ $u->roleLabel() }}
                         </span>
                       </td>
                       <td class="text-xs opacity-75">{{ $scopeLabel }}</td>
                       <td class="text-right whitespace-nowrap">
                         <div class="inline-flex items-center gap-1">
-                          @if($isAllBranches || ! $u->isOwner())
+                          @if(($isAdmin || ! $u->isAdministrator()) && ($isAllBranches || ! $u->isOwner()))
                             <button type="button" onclick='openUserModal(@json($userEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
                           @endif
-                          @if($u->id !== auth()->id() && ($isAllBranches || ! $u->isOwner()))
+                          @if($u->id !== auth()->id() && ($isAdmin || ! $u->isAdministrator()) && ($isAllBranches || ! $u->isOwner()))
                             <form method="POST" action="{{ route('users.destroy', $u) }}" onsubmit="return confirm('Hapus akun {{ $u->name }} ({{ $u->email }})?')">
                               @csrf @method('DELETE')
                               <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-55 hover:opacity-100 hover:text-error">Hapus</button>
@@ -553,6 +559,9 @@
                   <option value="admin_toko">Admin Toko</option>
                   @if($isAllBranches)
                     <option value="owner">Owner</option>
+                  @endif
+                  @if($isAdmin)
+                    <option value="administrator">Administrator</option>
                   @endif
                 </select>
               </div>
@@ -697,11 +706,11 @@
   function syncNewUserRole() {
     const roleEl = document.getElementById('newUserRole');
     if (!roleEl) return;
-    const isOwner = roleEl.value === 'owner';
+    const role = roleEl.value;
     const single = document.getElementById('newUserSingleWrap');
     const multi = document.getElementById('newUserOwnerBranchesWrap');
-    if (single) single.classList.toggle('hidden', isOwner);
-    if (multi) multi.classList.toggle('hidden', !isOwner);
+    if (single) single.classList.toggle('hidden', role !== 'admin_toko');
+    if (multi) multi.classList.toggle('hidden', role !== 'owner');
   }
 
   function syncNewOwnerAll() {
@@ -739,11 +748,11 @@
   function syncEditUserRole() {
     const roleEl = document.getElementById('euRole');
     if (!roleEl) return;
-    const isOwner = roleEl.value === 'owner';
+    const role = roleEl.value;
     const single = document.getElementById('euSingleWrap');
     const multi = document.getElementById('euOwnerBranchesWrap');
-    if (single) single.classList.toggle('hidden', isOwner);
-    if (multi) multi.classList.toggle('hidden', !isOwner);
+    if (single) single.classList.toggle('hidden', role !== 'admin_toko');
+    if (multi) multi.classList.toggle('hidden', role !== 'owner');
   }
 
   function syncEditOwnerAll() {

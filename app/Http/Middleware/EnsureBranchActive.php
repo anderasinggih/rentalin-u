@@ -13,12 +13,22 @@ class EnsureBranchActive
     {
         $user = $request->user();
 
-        if ($user?->isAdminToko() && $user->branch && ! $user->branch->is_active) {
+        if (! $user || $user->isAdministrator()) {
+            return $next($request);
+        }
+
+        $blockedAdmin = $user->isAdminToko() && $user->branch && ! $user->branch->is_active;
+        $blockedScopedOwner = $user->isOwner()
+            && ! $user->hasAllBranches()
+            && $user->branches()->exists()
+            && ! $user->branches()->where('is_active', true)->exists();
+
+        if ($blockedAdmin || $blockedScopedOwner) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login')->withErrors(['email' => 'Cabang Anda sedang dinonaktifkan. Hubungi Owner.']);
+            return redirect()->route('login')->withErrors(['email' => 'Cabang Anda sedang dinonaktifkan. Hubungi Administrator.']);
         }
 
         return $next($request);
