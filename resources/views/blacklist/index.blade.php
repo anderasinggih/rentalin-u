@@ -72,14 +72,15 @@
         @endif
 
         @if($post->attachments->isNotEmpty())
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+          @php $isSingleImg = $post->attachments->count() === 1 && $post->attachments->first()->isImage(); @endphp
+          <div class="{{ $isSingleImg ? 'pt-1' : 'grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1' }}">
             @foreach($post->attachments as $att)
               @php $fileUrl = $att->publicUrl(); @endphp
               @if($att->isImage())
                 <a href="{{ $fileUrl }}" target="_blank" rel="noopener"
-                  class="block border border-base-300 rounded-xl overflow-hidden bg-base-200 hover:border-primary transition">
-                  <img src="{{ $fileUrl }}" alt="{{ $att->filename }}" class="w-full h-44 object-cover" loading="lazy">
-                  <div class="px-2.5 py-1.5 text-[11px] truncate text-base-content/70">{{ $att->filename }} ({{ $att->humanSize() }})</div>
+                  class="block border border-base-300 rounded-xl overflow-hidden bg-base-200/60 hover:border-primary transition {{ $isSingleImg ? 'max-w-lg' : '' }}">
+                  <img src="{{ $fileUrl }}" alt="{{ $att->filename }}"
+                    class="w-full h-auto {{ $isSingleImg ? 'max-h-[75vh]' : 'max-h-96' }} object-contain mx-auto" loading="lazy">
                 </a>
               @else
                 <a href="{{ $fileUrl }}" target="_blank" rel="noopener"
@@ -198,9 +199,10 @@
       </div>
 
       <div>
-        <label class="text-xs text-base-content/70 block mb-1">Foto / File (Opsional, maks 10MB/file)</label>
+        <label class="text-xs text-base-content/70 block mb-1">Foto / File (Opsional, otomatis dikompres)</label>
         <input id="feedFilesInput" type="file" name="files[]" multiple
           class="file-input file-input-sm file-input-bordered w-full bg-base-100">
+        <div id="feedFilePreview" class="hidden grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2"></div>
       </div>
 
       <div id="directUploadInputs"></div>
@@ -234,22 +236,169 @@
       document.getElementById('comment-input-' + postId)?.focus();
     }
   }
-</script>
 
-@if($directUploadUrl)
-<script>
   (function () {
     const form = document.getElementById('feedComposerForm');
     const fileInput = document.getElementById('feedFilesInput');
+    const previewBox = document.getElementById('feedFilePreview');
     const hiddenBox = document.getElementById('directUploadInputs');
     const submitBtn = document.getElementById('feedSubmitBtn');
-    const uploadUrl = form?.dataset.directUploadUrl;
-    if (!form || !fileInput || !uploadUrl) return;
+    const uploadUrl = form?.dataset.directUploadUrl || '';
+    if (!form || !fileInput || !previewBox || !submitBtn) return;
 
+    let selectedEntries = [];
+    let pendingCompression = Promise.resolve();
     let uploading = false;
+
+    function formatBytes(bytes) {
+      if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+      if (bytes >= 1024) return Math.round(bytes / 1024) + ' KB';
+      return bytes + ' B';
+    }
+
+    function compressImageClientSide(file, maxEdge = 1600, quality = 0.82) {
+      const compressible = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+      if (!compressible.includes((file.type || '').toLowerCase())) {
+        return Promise.resolve(file);
+      }
+
+      return new Promise((resolve) => {
+        const objUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          try {
+            let { width, height } = img;
+            const resized = width > maxEdge || height > maxEdge;
+            if (resized) {
+              if (width >= height) {
+                height = Math.round((height * maxEdge) / width);
+                width = maxEdge;
+              } else {
+                width = Math.round((width * maxEdge) / height);
+                height = maxEdge;
+              }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(file);
+            ctx.drawImage(img, 0, 0, width, height);
+
+            canvas.toBlob((blob) => {
+              if (!blob || (!resized && blob.size >= file.size)) {
+                return resolve(file);
+              }
+              const baseName = (file.name || 'foto').replace(/\.[^.]+$/, '');
+              resolve(new File([blob], baseName + '.jpg', { type: 'image/jpeg' }));
+            }, 'image/jpeg', quality);
+          } catch {
+            resolve(file);
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(file);
+        };
+        img.src = objUrl;
+      });
+    }
+
+    function syncInputFiles() {
+      if (typeof DataTransfer === 'undefined') return;
+      const dt = new DataTransfer();
+      selectedEntries.forEach((item) => dt.items.add(item.file));
+      fileInput.files = dt.files;
+    }
+
+    function renderPreviews() {
+      if (selectedEntries.length === 0) {
+        previewBox.innerHTML = '';
+        previewBox.classList.add('hidden');
+        return;
+      }
+
+      previewBox.classList.remove('hidden');
+      previewBox.innerHTML = '';
+      selectedEntries.forEach((entry, idx) => {
+        const card = document.createElement('div');
+        card.className = 'relative border border-base-300 rounded-xl bg-base-100 overflow-hidden p-1.5 space-y-1';
+
+        if (entry.previewUrl) {
+          const img = document.createElement('img');
+          img.src = entry.previewUrl;
+          img.alt = entry.file.name;
+          img.className = 'w-full h-auto max-h-36 object-contain rounded-lg mx-auto bg-base-200';
+          card.appendChild(img);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'flex items-center justify-between gap-1 text-[10px] text-base-content/70 px-0.5';
+        const info = document.createElement('span');
+        info.className = 'truncate';
+        info.textContent = entry.originalSize > entry.file.size
+          ? `${formatBytes(entry.originalSize)} → ${formatBytes(entry.file.size)}`
+          : `${entry.file.name} (${formatBytes(entry.file.size)})`;
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'text-error font-semibold shrink-0 px-1';
+        delBtn.textContent = '×';
+        delBtn.title = 'Hapus file';
+        delBtn.onclick = () => {
+          if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+          selectedEntries.splice(idx, 1);
+          syncInputFiles();
+          renderPreviews();
+        };
+
+        meta.appendChild(info);
+        meta.appendChild(delBtn);
+        card.appendChild(meta);
+        previewBox.appendChild(card);
+      });
+    }
+
+    fileInput.addEventListener('change', () => {
+      selectedEntries.forEach((e) => { if (e.previewUrl) URL.revokeObjectURL(e.previewUrl); });
+      selectedEntries = [];
+      const rawFiles = Array.from(fileInput.files || []).slice(0, 5);
+      if (rawFiles.length === 0) {
+        renderPreviews();
+        return;
+      }
+
+      const origText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Memproses...';
+
+      pendingCompression = Promise.all(rawFiles.map(async (orig) => {
+        const compressed = await compressImageClientSide(orig);
+        const previewUrl = compressed.type.startsWith('image/') ? URL.createObjectURL(compressed) : null;
+        return { file: compressed, originalSize: orig.size || compressed.size, previewUrl };
+      })).then((entries) => {
+        selectedEntries = entries;
+        syncInputFiles();
+        renderPreviews();
+      }).finally(() => {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
+      });
+    });
+
     form.addEventListener('submit', async function (e) {
-      if (uploading || !fileInput.files || fileInput.files.length === 0) return;
+      if (uploading) return;
       e.preventDefault();
+      await pendingCompression;
+
+      if (!uploadUrl || selectedEntries.length === 0) {
+        uploading = true;
+        form.submit();
+        return;
+      }
+
       uploading = true;
       const origText = submitBtn.textContent;
       submitBtn.disabled = true;
@@ -257,9 +406,9 @@
 
       try {
         hiddenBox.innerHTML = '';
-        for (const file of Array.from(fileInput.files).slice(0, 5)) {
+        for (const entry of selectedEntries) {
           const fd = new FormData();
-          fd.append('file', file);
+          fd.append('file', entry.file);
           fd.append('folder', 'feed');
           const res = await fetch(uploadUrl, { method: 'POST', body: fd });
           const json = await res.json();
@@ -272,9 +421,9 @@
           input.name = 'attachment_urls[]';
           input.value = JSON.stringify({
             url: payload.url,
-            filename: payload.filename || file.name,
-            mime_type: payload.mime_type || file.type || null,
-            size_bytes: payload.size_bytes || file.size || 0,
+            filename: payload.filename || entry.file.name,
+            mime_type: payload.mime_type || entry.file.type || null,
+            size_bytes: payload.size_bytes || entry.file.size || 0,
           });
           hiddenBox.appendChild(input);
         }
@@ -289,5 +438,4 @@
     });
   })();
 </script>
-@endif
 @endsection
