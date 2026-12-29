@@ -70,6 +70,11 @@
           @endif
         </div>
 
+        <!-- Quick Attendance Button -->
+        <a href="{{ route('attendance.index') }}" class="btn btn-xs sm:btn-sm rounded-full inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2.5 sm:px-3 leading-none {{ request()->routeIs('attendance.*') ? 'btn-primary' : 'btn-ghost border border-base-300' }}">
+          Absen
+        </a>
+
         <!-- In-Web Notification Modal Trigger (Compact on mobile & desktop, strictly single-line) -->
         <button type="button" id="notifTriggerBtn" onclick="document.getElementById('notifModal').showModal()" class="btn btn-xs sm:btn-sm btn-secondary rounded-full inline-flex items-center justify-center whitespace-nowrap flex-nowrap w-max min-w-max shrink-0 px-3 leading-none">
           <span id="notifTriggerLabel" class="inline-block whitespace-nowrap leading-none">Notif (0)</span>

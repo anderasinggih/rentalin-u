@@ -957,4 +957,94 @@ class RentalinFlowTest extends TestCase
         $this->actingAs($owner)->delete(route('blacklist.destroy', $remotePost))->assertRedirect();
         \Illuminate\Support\Facades\Http::assertSent(fn ($req) => $req->url() === 'https://rentspace.example/api/rentalin-media/delete');
     }
+
+    public function test_attendance_schedule_zero_tolerance_and_apps_script_sync(): void
+    {
+        $branch = \App\Models\Branch::create(['name' => 'Kroya', 'code' => 'KRY', 'is_active' => true]);
+
+        $owner = \App\Models\User::create([
+            'name' => 'Owner Kroya',
+            'email' => 'owner-att@rentalin.test',
+            'password' => 'password',
+            'role' => 'owner',
+            'all_branches' => true,
+        ]);
+        $staff = \App\Models\User::create([
+            'name' => 'Kasir Kroya',
+            'email' => 'staff-att@rentalin.test',
+            'password' => 'password',
+            'role' => 'admin_toko',
+            'branch_id' => $branch->id,
+        ]);
+
+        // Non-owner cannot open or save attendance settings
+        $this->actingAs($staff)->get(route('settings.index', ['tab' => 'absensi']))->assertForbidden();
+        $this->actingAs($staff)->post(route('settings.attendance'), [
+            'default_in' => '09:00',
+            'default_out' => '21:00',
+        ])->assertForbidden();
+
+        // Owner sets default hours, Apps Script URL, and custom schedule for staff
+        $scriptUrl = 'https://script.google.com/macros/s/demo-absen/exec';
+        $this->actingAs($owner)->post(route('settings.attendance'), [
+            'default_in' => '09:00',
+            'default_out' => '21:00',
+            'apps_script_url' => $scriptUrl,
+            'user_in' => [$staff->id => '08:30'],
+            'user_out' => [$staff->id => '17:30'],
+        ])->assertRedirect(route('settings.index', ['tab' => 'absensi']));
+
+        $staff->refresh();
+        $this->assertSame('08:30', $staff->effectiveAttendanceIn());
+        $this->assertSame('17:30', $staff->effectiveAttendanceOut());
+        $this->assertSame('09:00', $owner->effectiveAttendanceIn());
+
+        $this->actingAs($staff)->get(route('attendance.index'))
+            ->assertOk()
+            ->assertSee('Absen Masuk')
+            ->assertSee('08:30');
+
+        \Illuminate\Support\Facades\Http::fake([
+            $scriptUrl => \Illuminate\Support\Facades\Http::response([
+                'ok' => true,
+                'photo_url' => 'https://drive.google.com/file/d/abc123/view',
+            ], 200),
+        ]);
+
+        $dummyB64 = 'data:image/jpeg;base64,'.base64_encode('fake-jpeg-bytes');
+
+        // Zero tolerance: 08:30:01 is Telat 1 mnt
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-12-29 08:30:01', 'Asia/Jakarta'));
+        $this->actingAs($staff)->post(route('attendance.store'), [
+            'type' => 'in',
+            'latitude' => -7.4245,
+            'longitude' => 109.2302,
+            'location_text' => 'Purwokerto Selatan',
+            'photo_base64' => $dummyB64,
+        ])->assertRedirect(route('attendance.index'));
+
+        $inLog = \App\Models\AttendanceLog::where('user_id', $staff->id)->where('type', 'in')->firstOrFail();
+        $this->assertSame('telat', $inLog->status);
+        $this->assertSame(1, $inLog->diff_minutes);
+        $this->assertSame('https://drive.google.com/file/d/abc123/view', $inLog->photo_url);
+        $this->assertTrue($inLog->sheet_synced);
+
+        // Zero tolerance: 17:29:50 is Pulang Awal 1 mnt
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-12-29 17:29:50', 'Asia/Jakarta'));
+        $this->actingAs($staff)->post(route('attendance.store'), [
+            'type' => 'out',
+            'latitude' => -7.4245,
+            'longitude' => 109.2302,
+            'location_text' => 'Purwokerto Selatan',
+            'photo_base64' => $dummyB64,
+        ])->assertRedirect(route('attendance.index'));
+
+        $outLog = \App\Models\AttendanceLog::where('user_id', $staff->id)->where('type', 'out')->firstOrFail();
+        $this->assertSame('pulang_awal', $outLog->status);
+        $this->assertSame(1, $outLog->diff_minutes);
+
+        \Carbon\Carbon::setTestNow();
+
+        \Illuminate\Support\Facades\Http::assertSentCount(2);
+    }
 }

@@ -7,6 +7,7 @@ use App\Core\BranchContext;
 use App\Core\Qris;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Voucher;
@@ -22,11 +23,11 @@ class SettingsController extends Controller
         $user = Auth::user();
         $tab = (string) $request->query('tab', 'unit');
 
-        if (in_array($tab, ['qris', 'cabang'], true) && ! $user->isOwner()) {
+        if (in_array($tab, ['qris', 'cabang', 'absensi'], true) && ! $user->isOwner()) {
             abort(403);
         }
 
-        if (! in_array($tab, ['unit', 'voucher', 'cabang', 'qris'], true)) {
+        if (! in_array($tab, ['unit', 'voucher', 'cabang', 'qris', 'absensi'], true)) {
             $tab = 'unit';
         }
 
@@ -129,7 +130,65 @@ class SettingsController extends Controller
             'users' => $users,
             'activeBranchId' => $activeBranchId,
             'qrisBranches' => $qrisBranches,
+            'attendanceDefaultIn' => Setting::get('attendance.default_in', '09:00'),
+            'attendanceDefaultOut' => Setting::get('attendance.default_out', '21:00'),
+            'attendanceAppsScriptUrl' => Setting::get('attendance.apps_script_url', ''),
         ]);
+    }
+
+    public function saveAttendance(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'default_in' => ['required', 'date_format:H:i'],
+            'default_out' => ['required', 'date_format:H:i'],
+            'apps_script_url' => ['nullable', 'url', 'max:500'],
+            'user_in' => ['nullable', 'array'],
+            'user_in.*' => ['nullable', 'date_format:H:i'],
+            'user_out' => ['nullable', 'array'],
+            'user_out.*' => ['nullable', 'date_format:H:i'],
+        ]);
+
+        Setting::put('attendance.default_in', $data['default_in']);
+        Setting::put('attendance.default_out', $data['default_out']);
+        Setting::put('attendance.apps_script_url', ! empty($data['apps_script_url']) ? trim($data['apps_script_url']) : null);
+
+        $actor = Auth::user();
+        $allowedBranchIds = $actor->accessibleBranchIds();
+        $userIn = $data['user_in'] ?? [];
+        $userOut = $data['user_out'] ?? [];
+        $userIds = array_unique(array_merge(array_keys($userIn), array_keys($userOut)));
+
+        foreach ($userIds as $uid) {
+            if (! is_numeric($uid)) {
+                continue;
+            }
+            $target = User::query()->find((int) $uid);
+            if (! $target) {
+                continue;
+            }
+            if (! $actor->isAdministrator() && $target->isAdministrator()) {
+                continue;
+            }
+            if ($allowedBranchIds !== null) {
+                $targetBranches = $target->accessibleBranchIds();
+                if ($targetBranches === null || array_diff($targetBranches, $allowedBranchIds) !== []) {
+                    continue;
+                }
+            }
+
+            $inVal = trim((string) ($userIn[$uid] ?? ''));
+            $outVal = trim((string) ($userOut[$uid] ?? ''));
+            $target->update([
+                'attendance_in_time' => $inVal !== '' ? $inVal : null,
+                'attendance_out_time' => $outVal !== '' ? $outVal : null,
+            ]);
+        }
+
+        ActivityRecorder::record('settings.attendance', "Memperbarui jadwal absensi ({$data['default_in']} - {$data['default_out']})");
+
+        return redirect()
+            ->route('settings.index', ['tab' => 'absensi'])
+            ->with('status', 'Pengaturan absensi & jam kerja disimpan.');
     }
 
     public function saveQris(Request $request): RedirectResponse

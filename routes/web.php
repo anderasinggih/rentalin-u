@@ -2,6 +2,7 @@
 
 use App\Modules\Activity\ActivityController;
 use App\Modules\Admin\AnalyticsController;
+use App\Modules\Attendance\AttendanceController;
 use App\Modules\Auth\AuthController;
 use App\Modules\Blacklist\BlacklistController;
 use App\Modules\Booking\BookingController;
@@ -64,6 +65,10 @@ Route::middleware(['auth', 'branch.active'])->group(function () {
     // In-Web Notification Endpoint
     Route::get('/notifications/due', [NotificationController::class, 'due'])->name('notifications.due');
 
+    // Absensi Kamera & GPS (Semua akun bisa absen; data + foto masuk ke Google Sheets via Apps Script)
+    Route::get('/absensi', [AttendanceController::class, 'index'])->name('attendance.index');
+    Route::post('/absensi', [AttendanceController::class, 'store'])->name('attendance.store');
+
     // Aksi tulis operasional (diblokir untuk role Supervisor read-only)
     Route::middleware('writable')->group(function () {
         Route::post('/pesanan', [BookingController::class, 'store'])->name('bookings.store');
@@ -99,6 +104,9 @@ Route::middleware(['auth', 'branch.active'])->group(function () {
         // Simpan / hapus QRIS statis (hanya Owner / Administrator)
         Route::post('/pengaturan/qris', [SettingsController::class, 'saveQris'])->name('settings.qris');
         Route::delete('/pengaturan/qris/{branch}', [SettingsController::class, 'deleteQris'])->name('settings.qris.destroy');
+
+        // Pengaturan jam absensi & webhook Google Apps Script (hanya Owner / Administrator)
+        Route::post('/pengaturan/absensi', [SettingsController::class, 'saveAttendance'])->name('settings.attendance');
     });
 
     // Administrator-only Platform Management, Analytics & CRM Profiling

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['branch_id', 'name', 'email', 'password', 'role', 'all_branches'])]
+#[Fillable(['branch_id', 'name', 'email', 'password', 'role', 'all_branches', 'attendance_in_time', 'attendance_out_time'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -115,5 +115,15 @@ class User extends Authenticatable
         $ids = $this->accessibleBranchIds();
 
         return $ids === null || in_array($branchId, $ids, true);
+    }
+
+    public function effectiveAttendanceIn(): string
+    {
+        return $this->attendance_in_time ?: (Setting::get('attendance.default_in', '09:00') ?: '09:00');
+    }
+
+    public function effectiveAttendanceOut(): string
+    {
+        return $this->attendance_out_time ?: (Setting::get('attendance.default_out', '21:00') ?: '21:00');
     }
 }

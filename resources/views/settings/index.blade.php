@@ -16,6 +16,7 @@
     if ($isOwner) {
       $subTabs['cabang'] = 'Cabang & Akun';
       $subTabs['qris'] = 'QRIS Pembayaran';
+      $subTabs['absensi'] = 'Absensi';
     }
   @endphp
 
@@ -686,6 +687,133 @@
           <div>Setiap cabang punya QRIS sendiri, jadi pembayaran tiap cabang masuk ke rekening/merchant masing-masing.</div>
           <div>Pastikan dana sudah masuk di mutasi atau aplikasi merchant QRIS cabang tersebut sebelum menekan ACC.</div>
         </div>
+      </div>
+    @endif
+
+    {{-- TAB 5: PENGATURAN ABSENSI (OWNER ONLY) --}}
+    @if($tab === 'absensi' && $isOwner)
+      <div class="max-w-3xl space-y-5">
+        <form method="POST" action="{{ route('settings.attendance') }}" class="space-y-4">
+          @csrf
+          <div class="bg-base-200 border border-base-300 rounded-2xl p-4 space-y-3">
+            <div class="text-sm font-semibold">Jam Kerja Default &amp; Spreadsheet Webhook</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs opacity-65 block mb-1">Jam Masuk Default</label>
+                <input type="time" name="default_in" required value="{{ old('default_in', $attendanceDefaultIn) }}"
+                  class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full">
+              </div>
+              <div>
+                <label class="text-xs opacity-65 block mb-1">Jam Pulang Default</label>
+                <input type="time" name="default_out" required value="{{ old('default_out', $attendanceDefaultOut) }}"
+                  class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full">
+              </div>
+            </div>
+
+            <div>
+              <label class="text-xs opacity-65 block mb-1">URL Google Apps Script (Web App)</label>
+              <input type="url" name="apps_script_url" value="{{ old('apps_script_url', $attendanceAppsScriptUrl) }}"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full">
+              <p class="text-[11px] opacity-55 mt-1">Tanpa toleransi keterlambatan. Foto selfie &amp; data koordinat langsung masuk ke Google Drive dan Google Spreadsheet milikmu.</p>
+            </div>
+          </div>
+
+          <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-base-300">
+              <div class="text-sm font-semibold">Custom Jam Per Orang (Opsional)</div>
+              <p class="text-[11px] opacity-60">Kosongkan bila mengikuti jam default ({{ $attendanceDefaultIn }} – {{ $attendanceDefaultOut }}).</p>
+            </div>
+            <div class="divide-y divide-base-300">
+              @foreach($users as $u)
+                <div class="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-sm font-medium truncate">{{ $u->name }}</div>
+                    <div class="text-[11px] opacity-55">{{ $u->roleLabel() }}</div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <input type="time" name="user_in[{{ $u->id }}]" value="{{ $u->attendance_in_time }}"
+                      class="input input-xs bg-base-100 border border-base-300 rounded-lg w-28" title="Jam Masuk Custom">
+                    <span class="text-xs opacity-50">–</span>
+                    <input type="time" name="user_out[{{ $u->id }}]" value="{{ $u->attendance_out_time }}"
+                      class="input input-xs bg-base-100 border border-base-300 rounded-lg w-28" title="Jam Pulang Custom">
+                  </div>
+                </div>
+              @endforeach
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button type="submit" class="btn btn-sm btn-primary rounded-full px-6">Simpan Pengaturan Absensi</button>
+          </div>
+        </form>
+
+        <details class="bg-base-200 border border-base-300 rounded-2xl p-4 text-xs space-y-3">
+          <summary class="cursor-pointer font-semibold text-sm">Panduan &amp; Kode Google Apps Script (Copy-Paste)</summary>
+          <ol class="list-decimal pl-4 space-y-1 opacity-80">
+            <li>Buka Google Spreadsheet untuk rekap absensi, lalu klik menu <strong>Extensions → Apps Script</strong>.</li>
+            <li>Hapus isi kode lama, tempel kode di bawah ini, lalu tekan Save.</li>
+            <li>Klik <strong>Deploy → New deployment → Type: Web app</strong> (<em>Execute as: Me</em>, <em>Who has access: Anyone</em>).</li>
+            <li>Salin Web App URL yang muncul lalu tempel ke kolom <strong>URL Google Apps Script</strong> di atas dan klik Simpan.</li>
+          </ol>
+          <textarea readonly rows="16" onclick="this.select()" class="textarea textarea-bordered w-full bg-base-100 font-mono text-[11px] leading-relaxed">function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName('Absensi') || ss.insertSheet('Absensi');
+
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow([
+        'Tanggal', 'Cabang', 'Nama', 'Role', 'Tipe', 'Jadwal',
+        'Aktual', 'Status (Tanpa Toleransi)', 'Selisih (Menit)',
+        'Koordinat', 'Google Maps', 'Lokasi', 'Link Foto', 'Preview'
+      ]);
+      sheet.setFrozenRows(1);
+    }
+
+    var photoUrl = '';
+    var previewFormula = '';
+    if (data.photo_base64) {
+      var folders = DriveApp.getFoldersByName('Absensi Rentalin');
+      var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('Absensi Rentalin');
+      var bytes = Utilities.base64Decode(data.photo_base64);
+      var blob = Utilities.newBlob(bytes, 'image/jpeg', data.photo_filename || ('absen_' + Date.now() + '.jpg'));
+      var file = folder.createFile(blob);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      photoUrl = file.getUrl();
+      previewFormula = '=IMAGE("https://drive.google.com/uc?export=view&id=' + file.getId() + '")';
+    }
+
+    var row = [
+      data.work_date || '',
+      data.branch || '',
+      data.user_name || '',
+      data.user_role || '',
+      data.type || '',
+      data.scheduled_time || '',
+      data.actual_time || '',
+      data.status_label || '',
+      data.diff_minutes || 0,
+      (data.latitude || '') + ', ' + (data.longitude || ''),
+      data.maps_url || '',
+      data.location_text || '',
+      photoUrl,
+      previewFormula
+    ];
+
+    sheet.appendRow(row);
+    sheet.setRowHeight(sheet.getLastRow(), 72);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true, photo_url: photoUrl }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}</textarea>
+        </details>
       </div>
     @endif
   </section>
