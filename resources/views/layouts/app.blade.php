@@ -41,7 +41,7 @@
           <a href="{{ route('finance.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('finance.*') ? 'btn-primary' : 'btn-ghost' }}">Keuangan</a>
           <a href="{{ route('recap.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('recap.*') ? 'btn-primary' : 'btn-ghost' }}">Rekap</a>
           <a href="{{ route('activity.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('activity.*') ? 'btn-primary' : 'btn-ghost' }}">Aktivitas</a>
-          <a href="{{ route('blacklist.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('blacklist.*') ? 'btn-primary' : 'btn-ghost' }}">Blacklist</a>
+          <a href="{{ route('feed.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('feed.*', 'blacklist.*') ? 'btn-primary' : 'btn-ghost' }}">Feed</a>
           <a href="{{ route('settings.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('settings.*', 'catalog.*') ? 'btn-primary' : 'btn-ghost' }}">Pengaturan</a>
           @if(auth()->user()->isAdministrator())
             <a href="{{ route('admin.analytics') }}" class="btn btn-sm rounded-full {{ request()->routeIs('admin.*') ? 'btn-primary' : 'btn-ghost' }}">Analisis &amp; CRM</a>
@@ -122,7 +122,7 @@
         ['route' => 'finance.index', 'match' => 'finance.*', 'label' => 'Kas', 'icon' => 'finance'],
         ['route' => 'recap.index', 'match' => 'recap.*', 'label' => 'Rekap', 'icon' => 'recap'],
         ['route' => 'activity.index', 'match' => 'activity.*', 'label' => 'Aktivitas', 'icon' => 'activity'],
-        ['route' => 'blacklist.index', 'match' => 'blacklist.*', 'label' => 'Blacklist', 'icon' => 'blacklist'],
+        ['route' => 'feed.index', 'match' => ['feed.*', 'blacklist.*'], 'label' => 'Feed', 'icon' => 'feed'],
         ['route' => 'settings.index', 'match' => 'settings.*', 'label' => 'Setelan', 'icon' => 'settings'],
       ];
     @endphp
@@ -145,8 +145,8 @@
               @case('activity')
                 <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                 @break
-              @case('blacklist')
-                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M12 9v4M12 16h.01"/></svg>
+              @case('feed')
+                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
                 @break
               @case('settings')
                 <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c0 .7.4 1.3 1.1 1.5H21a2 2 0 0 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1.5z"/></svg>

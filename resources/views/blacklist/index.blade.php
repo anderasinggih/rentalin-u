@@ -4,22 +4,22 @@
 <div class="space-y-4">
   <div class="flex items-center justify-between gap-3">
     <div>
-      <h1 class="text-xl font-bold tracking-tight">Daftar Blacklist</h1>
-      <p class="text-xs text-base-content/60 mt-0.5">Catatan bersama Rentalin &amp; RentSpace.</p>
+      <h1 class="text-xl font-bold tracking-tight">Feed</h1>
+      <p class="text-xs text-base-content/60 mt-0.5">Berbagi foto, info, dan catatan Rentalin &amp; RentSpace.</p>
     </div>
-    <button type="button" onclick="document.getElementById('blacklistPostModal').showModal()"
+    <button type="button" onclick="document.getElementById('feedPostModal').showModal()"
       class="btn btn-sm btn-primary rounded-full px-4 shrink-0">
       + Posting
     </button>
   </div>
 
   {{-- PENCARIAN --}}
-  <form method="GET" action="{{ route('blacklist.index') }}" class="flex items-center gap-2">
-    <input type="text" name="q" value="{{ $search }}" placeholder="Cari nama, no. HP, atau catatan..."
+  <form method="GET" action="{{ route('feed.index') }}" class="flex items-center gap-2">
+    <input type="text" name="q" value="{{ $search }}" placeholder="Cari caption atau pengirim..."
       class="input input-bordered rounded-full w-full h-10 bg-base-100 text-sm px-4">
     <button type="submit" class="btn btn-secondary rounded-full h-10 px-4 shrink-0">Cari</button>
     @if($search !== '')
-      <a href="{{ route('blacklist.index') }}" class="btn btn-ghost rounded-full h-10 px-3 shrink-0 text-xs">Reset</a>
+      <a href="{{ route('feed.index') }}" class="btn btn-ghost rounded-full h-10 px-3 shrink-0 text-xs">Reset</a>
     @endif
   </form>
 
@@ -47,8 +47,8 @@
           </div>
 
           @if($post->canBeDeletedBy(auth()->user()))
-            <form method="POST" action="{{ route('blacklist.destroy', $post) }}"
-              onsubmit="return confirm('Hapus postingan blacklist ini?')">
+            <form method="POST" action="{{ route('feed.destroy', $post) }}"
+              onsubmit="return confirm('Hapus postingan ini?')">
               @csrf
               @method('DELETE')
               <button type="submit" class="btn btn-xs btn-ghost text-error rounded-full">Hapus</button>
@@ -58,9 +58,8 @@
 
         @if($post->subject_name || $post->subject_phone)
           <div class="flex flex-wrap items-center gap-2 text-xs bg-base-200 border border-base-300 rounded-xl px-3 py-2">
-            <span class="text-base-content/60">Terlapor:</span>
             @if($post->subject_name)
-              <strong class="text-error">{{ $post->subject_name }}</strong>
+              <strong class="text-base-content">{{ $post->subject_name }}</strong>
             @endif
             @if($post->subject_phone)
               <span class="text-base-content/75">{{ $post->subject_phone }}</span>
@@ -79,7 +78,7 @@
               @if($att->isImage())
                 <a href="{{ $fileUrl }}" target="_blank" rel="noopener"
                   class="block border border-base-300 rounded-xl overflow-hidden bg-base-200 hover:border-primary transition">
-                  <img src="{{ $fileUrl }}" alt="{{ $att->filename }}" class="w-full h-40 object-cover" loading="lazy">
+                  <img src="{{ $fileUrl }}" alt="{{ $att->filename }}" class="w-full h-44 object-cover" loading="lazy">
                   <div class="px-2.5 py-1.5 text-[11px] truncate text-base-content/70">{{ $att->filename }} ({{ $att->humanSize() }})</div>
                 </a>
               @else
@@ -120,7 +119,7 @@
                       </span>
                     </div>
                     @if($comment->canBeDeletedBy(auth()->user()))
-                      <form method="POST" action="{{ route('blacklist.comments.destroy', $comment) }}"
+                      <form method="POST" action="{{ route('feed.comments.destroy', $comment) }}"
                         onsubmit="return confirm('Hapus komentar ini?')">
                         @csrf
                         @method('DELETE')
@@ -134,7 +133,7 @@
             </div>
           @endif
 
-          <form method="POST" action="{{ route('blacklist.comments.store', $post) }}" class="flex items-center gap-2 pt-1">
+          <form method="POST" action="{{ route('feed.comments.store', $post) }}" class="flex items-center gap-2 pt-1">
             @csrf
             <input type="text" name="body" required placeholder="Tulis komentar..."
               class="input input-sm input-bordered rounded-full w-full h-9 bg-base-200 px-3.5">
@@ -144,7 +143,7 @@
       </article>
     @empty
       <div class="border border-base-300 rounded-2xl bg-base-100 p-8 text-center text-sm text-base-content/60">
-        Belum ada catatan blacklist.
+        Belum ada postingan.
       </div>
     @endforelse
   </div>
@@ -156,62 +155,49 @@
   @endif
 </div>
 
-{{-- MODAL TAMBAH POSTINGAN (+ POSTING) --}}
-<dialog id="blacklistPostModal" class="modal modal-bottom sm:modal-middle no-print">
+{{-- MODAL BUAT POSTINGAN (+ POSTING) --}}
+<dialog id="feedPostModal" class="modal modal-bottom sm:modal-middle no-print">
   <div class="modal-box max-w-lg bg-base-200 border border-base-300 rounded-t-3xl sm:rounded-3xl p-5 space-y-4">
     <div class="w-10 h-1 bg-base-300 rounded-full mx-auto -mt-1 sm:hidden"></div>
 
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h2 class="text-base font-bold">Tambah Catatan Blacklist</h2>
+        <h2 class="text-base font-bold">Buat Postingan</h2>
         <p class="text-xs text-base-content/60">{{ auth()->user()->name }}</p>
       </div>
       <form method="dialog"><button class="btn btn-xs btn-ghost rounded-full">Tutup</button></form>
     </div>
 
-    <form id="blacklistComposerForm" method="POST" action="{{ route('blacklist.store') }}" enctype="multipart/form-data"
+    <form id="feedComposerForm" method="POST" action="{{ route('feed.store') }}" enctype="multipart/form-data"
       data-direct-upload-url="{{ $directUploadUrl ?? '' }}" class="space-y-3">
       @csrf
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="text-xs text-base-content/70 block mb-1">Nama Terlapor (Opsional)</label>
-          <input type="text" name="subject_name" value="{{ old('subject_name') }}" placeholder="Contoh: Budi Santoso"
-            class="input input-sm input-bordered w-full h-10 bg-base-100">
-        </div>
-        <div>
-          <label class="text-xs text-base-content/70 block mb-1">No. HP / Identitas (Opsional)</label>
-          <input type="text" name="subject_phone" value="{{ old('subject_phone') }}" placeholder="Contoh: 0812xxxx / NIK"
-            class="input input-sm input-bordered w-full h-10 bg-base-100">
-        </div>
-      </div>
-
       <div>
-        <label class="text-xs text-base-content/70 block mb-1">Kronologi / Catatan</label>
-        <textarea name="body" rows="3" placeholder="Tulis kronologi atau catatan..."
+        <label class="text-xs text-base-content/70 block mb-1">Caption</label>
+        <textarea name="body" rows="4" placeholder="Tulis caption, info, atau catatan..."
           class="textarea textarea-bordered w-full bg-base-100 text-sm">{{ old('body') }}</textarea>
       </div>
 
       <div>
-        <label class="text-xs text-base-content/70 block mb-1">Lampiran File / Foto (Opsional, maks 10MB/file)</label>
-        <input id="blacklistFilesInput" type="file" name="files[]" multiple
+        <label class="text-xs text-base-content/70 block mb-1">Foto / File (Opsional, maks 10MB/file)</label>
+        <input id="feedFilesInput" type="file" name="files[]" multiple
           class="file-input file-input-sm file-input-bordered w-full bg-base-100">
       </div>
 
       <div id="directUploadInputs"></div>
 
       <div class="flex items-center justify-end gap-2 pt-2">
-        <button type="button" onclick="document.getElementById('blacklistPostModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
-        <button id="blacklistSubmitBtn" type="submit" class="btn btn-sm btn-primary rounded-full px-5">Posting</button>
+        <button type="button" onclick="document.getElementById('feedPostModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
+        <button id="feedSubmitBtn" type="submit" class="btn btn-sm btn-primary rounded-full px-5">Posting</button>
       </div>
     </form>
   </div>
   <form method="dialog" class="modal-backdrop"><button>close</button></form>
 </dialog>
 
-@if($errors->hasAny(['subject_name', 'subject_phone', 'body', 'files', 'files.*', 'attachment_urls_text']))
+@if($errors->hasAny(['body', 'files', 'files.*', 'attachment_urls', 'attachment_urls_text']))
 <script>
   document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('blacklistPostModal')?.showModal();
+    document.getElementById('feedPostModal')?.showModal();
   });
 </script>
 @endif
@@ -219,10 +205,10 @@
 @if($directUploadUrl)
 <script>
   (function () {
-    const form = document.getElementById('blacklistComposerForm');
-    const fileInput = document.getElementById('blacklistFilesInput');
+    const form = document.getElementById('feedComposerForm');
+    const fileInput = document.getElementById('feedFilesInput');
     const hiddenBox = document.getElementById('directUploadInputs');
-    const submitBtn = document.getElementById('blacklistSubmitBtn');
+    const submitBtn = document.getElementById('feedSubmitBtn');
     const uploadUrl = form?.dataset.directUploadUrl;
     if (!form || !fileInput || !uploadUrl) return;
 
@@ -240,7 +226,7 @@
         for (const file of Array.from(fileInput.files).slice(0, 5)) {
           const fd = new FormData();
           fd.append('file', file);
-          fd.append('folder', 'blacklist');
+          fd.append('folder', 'feed');
           const res = await fetch(uploadUrl, { method: 'POST', body: fd });
           const json = await res.json();
           const payload = json.data || json;

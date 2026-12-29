@@ -39,8 +39,16 @@ Route::middleware(['auth', 'branch.active'])->group(function () {
     // Menu 5: Aktivitas (Read)
     Route::get('/aktivitas', [ActivityController::class, 'index'])->name('activity.index');
 
-    // Menu 6: Blacklist Lintas Web (Semua role termasuk Supervisor bisa lihat, posting, komentar; hapus: Owner atau pembuat sendiri)
-    Route::get('/blacklist', [BlacklistController::class, 'index'])->name('blacklist.index');
+    // Menu 6: Feed Lintas Web (Semua role termasuk Supervisor bisa lihat, posting, komentar; hapus: Owner atau pembuat sendiri)
+    Route::get('/feed', [BlacklistController::class, 'index'])->name('feed.index');
+    Route::post('/feed', [BlacklistController::class, 'store'])->name('feed.store');
+    Route::delete('/feed/{post}', [BlacklistController::class, 'destroy'])->name('feed.destroy');
+    Route::post('/feed/{post}/komentar', [BlacklistController::class, 'storeComment'])->name('feed.comments.store');
+    Route::delete('/feed/komentar/{comment}', [BlacklistController::class, 'destroyComment'])->name('feed.comments.destroy');
+    Route::get('/feed/lampiran/{attachment}', [BlacklistController::class, 'downloadAttachment'])->name('feed.attachment');
+
+    // Alias lama /blacklist agar tetap kompatibel
+    Route::get('/blacklist', fn () => redirect()->route('feed.index'))->name('blacklist.index');
     Route::post('/blacklist', [BlacklistController::class, 'store'])->name('blacklist.store');
     Route::delete('/blacklist/{post}', [BlacklistController::class, 'destroy'])->name('blacklist.destroy');
     Route::post('/blacklist/{post}/komentar', [BlacklistController::class, 'storeComment'])->name('blacklist.comments.store');

@@ -3,11 +3,13 @@
 use App\Modules\Blacklist\BlacklistApiController;
 use Illuminate\Support\Facades\Route;
 
-// API Lintas Web (RentSpace <-> Rentalin) untuk Blacklist
+// API Lintas Web (RentSpace <-> Rentalin) untuk Feed & Blacklist
 Route::middleware('blacklist.api')->group(function () {
-    Route::match(['get', 'options'], '/blacklist', [BlacklistApiController::class, 'index']);
-    Route::post('/blacklist', [BlacklistApiController::class, 'store']);
-    Route::get('/blacklist/{post}', [BlacklistApiController::class, 'show']);
-    Route::delete('/blacklist/{post}', [BlacklistApiController::class, 'destroy']);
-    Route::match(['post', 'options'], '/blacklist/{post}/comments', [BlacklistApiController::class, 'storeComment']);
+    foreach (['/feed', '/blacklist'] as $prefix) {
+        Route::match(['get', 'options'], $prefix, [BlacklistApiController::class, 'index']);
+        Route::post($prefix, [BlacklistApiController::class, 'store']);
+        Route::get("{$prefix}/{post}", [BlacklistApiController::class, 'show']);
+        Route::delete("{$prefix}/{post}", [BlacklistApiController::class, 'destroy']);
+        Route::match(['post', 'options'], "{$prefix}/{post}/comments", [BlacklistApiController::class, 'storeComment']);
+    }
 });

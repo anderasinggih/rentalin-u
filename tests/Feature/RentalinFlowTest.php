@@ -842,53 +842,55 @@ class RentalinFlowTest extends TestCase
             'branch_id' => $branch->id,
         ]);
 
-        // All roles including supervisor can access and post
-        $this->actingAs($supervisor)->get(route('blacklist.index'))->assertOk()->assertSee('Daftar Blacklist');
+        // All roles including supervisor can access Feed (/feed) and /blacklist redirects to /feed
+        $this->actingAs($supervisor)->get(route('blacklist.index'))->assertRedirect(route('feed.index'));
+        $this->actingAs($supervisor)->get(route('feed.index'))->assertOk()->assertSee('Feed');
 
         $file = \Illuminate\Http\UploadedFile::fake()->image('ktp-bukti.jpg');
-        $this->actingAs($supervisor)->post(route('blacklist.store'), [
+        $this->actingAs($supervisor)->post(route('feed.store'), [
             'subject_name' => 'Terlapor Test',
             'subject_phone' => '08123456789',
             'body' => 'Kabur bawa unit tanpa kabar',
             'files' => [$file],
-        ])->assertRedirect();
+        ])->assertRedirect(route('feed.index'));
 
         $supPost = \App\Models\BlacklistPost::where('subject_name', 'Terlapor Test')->firstOrFail();
         $this->assertCount(1, $supPost->attachments);
         $this->assertSame('Supervisor Solo', $supPost->author_name);
 
         $att = $supPost->attachments->first();
-        $this->actingAs($adminToko)->get(route('blacklist.attachment', $att))->assertOk();
+        $this->actingAs($adminToko)->get(route('feed.attachment', $att))->assertOk();
 
-        // Admin Toko can post text-only and comment on supervisor post
-        $this->actingAs($adminToko)->post(route('blacklist.store'), [
+        // Admin Toko can post caption-only and comment on supervisor post
+        $this->actingAs($adminToko)->post(route('feed.store'), [
             'body' => 'Catatan singkat tanpa lampiran',
-        ])->assertRedirect();
+        ])->assertRedirect(route('feed.index'));
         $adminPost = \App\Models\BlacklistPost::where('body', 'Catatan singkat tanpa lampiran')->firstOrFail();
 
-        $this->actingAs($adminToko)->post(route('blacklist.comments.store', $supPost), [
+        $this->actingAs($adminToko)->post(route('feed.comments.store', $supPost), [
             'body' => 'Komentar dari admin toko',
         ])->assertRedirect();
         $adminComment = $supPost->comments()->firstOrFail();
 
         // Non-owner cannot delete someone else's post or comment
-        $this->actingAs($adminToko)->delete(route('blacklist.destroy', $supPost))->assertForbidden();
-        $this->actingAs($supervisor)->delete(route('blacklist.comments.destroy', $adminComment))->assertForbidden();
+        $this->actingAs($adminToko)->delete(route('feed.destroy', $supPost))->assertForbidden();
+        $this->actingAs($supervisor)->delete(route('feed.comments.destroy', $adminComment))->assertForbidden();
 
         // Non-owner CAN delete their own post/comment
-        $this->actingAs($adminToko)->delete(route('blacklist.destroy', $adminPost))->assertRedirect();
+        $this->actingAs($adminToko)->delete(route('feed.destroy', $adminPost))->assertRedirect();
         $this->assertDatabaseMissing('blacklist_posts', ['id' => $adminPost->id]);
 
         // Owner CAN delete anyone's comment and post
-        $this->actingAs($owner)->delete(route('blacklist.comments.destroy', $adminComment))->assertRedirect();
-        $this->actingAs($owner)->delete(route('blacklist.destroy', $supPost))->assertRedirect();
+        $this->actingAs($owner)->delete(route('feed.comments.destroy', $adminComment))->assertRedirect();
+        $this->actingAs($owner)->delete(route('feed.destroy', $supPost))->assertRedirect();
         $this->assertDatabaseMissing('blacklist_posts', ['id' => $supPost->id]);
 
-        // RentSpace REST API checks
+        // RentSpace REST API checks (supports both /api/blacklist and /api/feed)
+        $this->getJson('/api/feed')->assertUnauthorized();
         $this->getJson('/api/blacklist')->assertUnauthorized();
 
         $apiCreate = $this->withHeaders(['X-Api-Key' => 'test-blacklist-token'])
-            ->postJson('/api/blacklist', [
+            ->postJson('/api/feed', [
                 'subject_name' => 'Penipu RentSpace',
                 'subject_phone' => '0899999999',
                 'body' => 'Diposting dari website RentSpace',
@@ -900,7 +902,7 @@ class RentalinFlowTest extends TestCase
         $apiCreate->assertCreated()->assertJsonPath('data.source', 'rentspace');
         $apiPostId = $apiCreate->json('data.id');
 
-        $this->actingAs($supervisor)->get(route('blacklist.index'))
+        $this->actingAs($supervisor)->get(route('feed.index'))
             ->assertOk()
             ->assertSee('Penipu RentSpace')
             ->assertSee('RentSpace');

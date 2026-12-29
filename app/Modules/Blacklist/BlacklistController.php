@@ -82,7 +82,7 @@ class BlacklistController extends Controller
         $hasText = ! empty(trim((string) ($data['subject_name'] ?? ''))) || ! empty(trim((string) ($data['body'] ?? '')));
 
         if (! $hasText && empty($uploadedFiles) && empty($externalItems)) {
-            return back()->withErrors(['body' => 'Isi tulisan/nama, unggah file, atau tempel URL lampiran.'])->withInput();
+            return back()->withErrors(['body' => 'Tulis caption atau pilih minimal 1 file.'])->withInput();
         }
 
         $user = Auth::user();
@@ -116,10 +116,10 @@ class BlacklistController extends Controller
         }
         BlacklistAttachment::attachExternalItems($post, $externalItems);
 
-        $label = $post->subject_name ?: ($post->subject_phone ?: 'Postingan');
-        ActivityRecorder::record('blacklist.created', "Membuat postingan blacklist: {$label}", $post->branch_id);
+        $label = $post->subject_name ?: ($post->body ? \Illuminate\Support\Str::limit($post->body, 40) : 'Postingan');
+        ActivityRecorder::record('feed.created', "Membuat postingan: {$label}", $post->branch_id);
 
-        return redirect()->route('blacklist.index')->with('status', 'Postingan blacklist diterbitkan.');
+        return redirect()->route('feed.index')->with('status', 'Postingan diterbitkan.');
     }
 
     public function destroy(BlacklistPost $post): RedirectResponse
@@ -133,13 +133,13 @@ class BlacklistController extends Controller
             BlobStorage::delete($att->disk, $att->url);
         }
 
-        $label = $post->subject_name ?: 'Postingan';
+        $label = $post->subject_name ?: ($post->body ? \Illuminate\Support\Str::limit($post->body, 40) : 'Postingan');
         $branchId = $post->branch_id;
         $post->delete();
 
-        ActivityRecorder::record('blacklist.deleted', "Menghapus postingan blacklist: {$label}", $branchId);
+        ActivityRecorder::record('feed.deleted', "Menghapus postingan: {$label}", $branchId);
 
-        return back()->with('status', 'Postingan blacklist dihapus.');
+        return back()->with('status', 'Postingan dihapus.');
     }
 
     public function storeComment(Request $request, BlacklistPost $post): RedirectResponse
