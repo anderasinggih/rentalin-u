@@ -22,8 +22,8 @@ class RecapController extends Controller
         $monthStart = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
         $monthEnd = $monthStart->copy()->endOfMonth();
 
-        // Owner can filter 'all' or specific branch directly on Recap page
-        if ($user->isOwner() && $request->has('branch')) {
+        // Owner / Administrator / Supervisor can filter 'all' or specific branch directly on Recap page
+        if ($user->hasBranchScopeSwitcher() && $request->has('branch')) {
             $reqBr = $request->query('branch');
             if (is_numeric($reqBr)) {
                 if (! $user->canAccessBranch((int) $reqBr)) {
@@ -63,7 +63,7 @@ class RecapController extends Controller
         $branchComparison = collect();
         $totalsAll = ['orders' => 0, 'income' => 0, 'expense' => 0, 'net' => 0];
 
-        if ($user->isOwner()) {
+        if ($user->hasBranchScopeSwitcher()) {
             $allowedIds = $branches->pluck('id')->all();
 
             $allOrdersQuery = Booking::query()->whereBetween('pickup_at', [$monthStart, $monthEnd]);

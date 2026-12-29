@@ -4,6 +4,7 @@
 
 @section('content')
   @php
+    $isReadOnly = auth()->user()->isSupervisor();
     $totalSeconds = max(1, $windowStart->diffInSeconds($windowEnd));
     $dayMap = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
     $prevStart = $windowStart->copy()->subDays(3)->toDateString();
@@ -43,9 +44,11 @@
           <span class="badge badge-xs badge-primary font-semibold">Disewa</span>
           <span class="badge badge-xs badge-neutral">Selesai</span>
         </div>
-        <button onclick="openBookingModal()" class="btn btn-sm btn-primary rounded-full px-4">
-          Tambah Pesanan
-        </button>
+        @unless($isReadOnly)
+          <button onclick="openBookingModal()" class="btn btn-sm btn-primary rounded-full px-4">
+            Tambah Pesanan
+          </button>
+        @endunless
       </div>
     </div>
 
@@ -126,9 +129,11 @@
                   <div class="absolute inset-0 grid grid-cols-7">
                     @foreach($days as $day)
                       <div
-                        onclick="openBookingModal({{ $unit->branch_id }}, {{ $unit->id }}, '{{ $day->format('Y-m-d') }}T10:00', '{{ $day->format('Y-m-d') }}T22:00')"
-                        class="border-r border-base-300 last:border-r-0 hover:bg-base-100 cursor-pointer transition-colors"
-                        title="Klik untuk tambah pesanan {{ $unit->name }} pada {{ $day->format('d M') }}"
+                        @unless($isReadOnly)
+                          onclick="openBookingModal({{ $unit->branch_id }}, {{ $unit->id }}, '{{ $day->format('Y-m-d') }}T10:00', '{{ $day->format('Y-m-d') }}T22:00')"
+                          title="Klik untuk tambah pesanan {{ $unit->name }} pada {{ $day->format('d M') }}"
+                        @endunless
+                        class="border-r border-base-300 last:border-r-0 {{ $isReadOnly ? '' : 'hover:bg-base-100 cursor-pointer transition-colors' }}"
                       ></div>
                     @endforeach
                   </div>
@@ -245,44 +250,50 @@
                 </td>
                 <td class="text-right whitespace-nowrap">
                   <div class="inline-flex items-center gap-1">
-                    {{-- SATU TOMBOL AKSI UTAMA SESUAI TAHAP URUTAN: Bayar QRIS -> ACC Bayar -> Diambil -> Kembali --}}
-                    @if($b->status === 'booked' && $b->payment_status === 'unpaid')
-                      <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-warning rounded-full">Bayar QRIS</a>
-                    @elseif($b->status === 'booked' && $b->payment_status === 'waiting')
-                      @if(auth()->user()->isOwner())
-                        <form method="POST" action="{{ route('bookings.pay.approve', $b) }}" onsubmit="return confirm('Pastikan dana Rp {{ number_format($b->total_amount, 0, ',', '.') }} sudah masuk. ACC pembayaran?')">
-                          @csrf
-                          <button type="submit" class="btn btn-xs btn-primary rounded-full">ACC Bayar</button>
+                    @unless($isReadOnly)
+                      {{-- SATU TOMBOL AKSI UTAMA SESUAI TAHAP URUTAN: Bayar QRIS -> ACC Bayar -> Diambil -> Kembali --}}
+                      @if($b->status === 'booked' && $b->payment_status === 'unpaid')
+                        <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-warning rounded-full">Bayar QRIS</a>
+                      @elseif($b->status === 'booked' && $b->payment_status === 'waiting')
+                        @if(auth()->user()->isOwner())
+                          <form method="POST" action="{{ route('bookings.pay.approve', $b) }}" onsubmit="return confirm('Pastikan dana Rp {{ number_format($b->total_amount, 0, ',', '.') }} sudah masuk. ACC pembayaran?')">
+                            @csrf
+                            <button type="submit" class="btn btn-xs btn-primary rounded-full">ACC Bayar</button>
+                          </form>
+                          <form method="POST" action="{{ route('bookings.pay.reject', $b) }}" onsubmit="return confirm('Tolak pengajuan pembayaran ini?')">
+                            @csrf
+                            <button type="submit" class="btn btn-xs btn-ghost text-error rounded-full">Tolak</button>
+                          </form>
+                        @else
+                          <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-secondary rounded-full">Detail QRIS</a>
+                        @endif
+                      @elseif($b->status === 'booked' && $b->payment_status === 'paid')
+                        <form method="POST" action="{{ route('bookings.status', $b) }}">
+                          @csrf @method('PATCH')
+                          <input type="hidden" name="status" value="active" />
+                          <button type="submit" class="btn btn-xs btn-primary rounded-full">Diambil</button>
                         </form>
-                        <form method="POST" action="{{ route('bookings.pay.reject', $b) }}" onsubmit="return confirm('Tolak pengajuan pembayaran ini?')">
-                          @csrf
-                          <button type="submit" class="btn btn-xs btn-ghost text-error rounded-full">Tolak</button>
+                      @elseif($b->status === 'active')
+                        <form method="POST" action="{{ route('bookings.status', $b) }}">
+                          @csrf @method('PATCH')
+                          <input type="hidden" name="status" value="returned" />
+                          <button type="submit" class="btn btn-xs btn-primary rounded-full">Kembali</button>
                         </form>
-                      @else
-                        <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-secondary rounded-full">Detail QRIS</a>
                       @endif
-                    @elseif($b->status === 'booked' && $b->payment_status === 'paid')
-                      <form method="POST" action="{{ route('bookings.status', $b) }}">
-                        @csrf @method('PATCH')
-                        <input type="hidden" name="status" value="active" />
-                        <button type="submit" class="btn btn-xs btn-primary rounded-full">Diambil</button>
-                      </form>
-                    @elseif($b->status === 'active')
-                      <form method="POST" action="{{ route('bookings.status', $b) }}">
-                        @csrf @method('PATCH')
-                        <input type="hidden" name="status" value="returned" />
-                        <button type="submit" class="btn btn-xs btn-primary rounded-full">Kembali</button>
-                      </form>
-                    @endif
+                    @elseif($b->payment_status !== 'paid')
+                      <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-ghost rounded-full opacity-75">Detail</a>
+                    @endunless
 
                     {{-- TAUTAN SEKUNDER (TENANG & TIDAK BERSAING DENGAN TOMBOL UTAMA) --}}
                     <a href="{{ $b->publicInvoiceUrl() }}" target="_blank" class="btn btn-xs btn-ghost rounded-full opacity-75 hover:opacity-100">Invoice</a>
                     <a href="{{ $b->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-xs btn-ghost text-success rounded-full opacity-85 hover:opacity-100">WA</a>
 
-                    <form method="POST" action="{{ route('bookings.destroy', $b) }}" onsubmit="return confirm('Hapus pesanan ini?')">
-                      @csrf @method('DELETE')
-                      <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-45 hover:opacity-100 hover:text-error">Hapus</button>
-                    </form>
+                    @unless($isReadOnly)
+                      <form method="POST" action="{{ route('bookings.destroy', $b) }}" onsubmit="return confirm('Hapus pesanan ini?')">
+                        @csrf @method('DELETE')
+                        <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-45 hover:opacity-100 hover:text-error">Hapus</button>
+                      </form>
+                    @endunless
                   </div>
                 </td>
               </tr>

@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
         View::composer('layouts.app', function ($view) {
             $user = Auth::user();
             $view->with([
-                'navBranches' => $user?->isOwner() ? BranchContext::accessibleBranchesQuery($user)->get() : collect(),
+                'navBranches' => $user?->hasBranchScopeSwitcher() ? BranchContext::accessibleBranchesQuery($user)->get() : collect(),
                 'navActiveBranchId' => BranchContext::activeBranchId($user),
             ]);
         });

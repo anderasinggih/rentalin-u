@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAdministrator;
 use App\Http\Middleware\EnsureBranchActive;
+use App\Http\Middleware\EnsureNotReadOnly;
 use App\Http\Middleware\EnsureOwner;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'administrator' => EnsureAdministrator::class,
             'owner' => EnsureOwner::class,
             'branch.active' => EnsureBranchActive::class,
+            'writable' => EnsureNotReadOnly::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

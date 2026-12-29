@@ -50,9 +50,22 @@ class User extends Authenticatable
         return in_array($this->role, ['administrator', 'owner'], true);
     }
 
+    public function isSupervisor(): bool
+    {
+        return $this->role === 'supervisor';
+    }
+
     public function isAdminToko(): bool
     {
         return $this->role === 'admin_toko';
+    }
+
+    /**
+     * Role yang bisa mengakses filter lintas cabang (Owner, Administrator, Supervisor).
+     */
+    public function hasBranchScopeSwitcher(): bool
+    {
+        return $this->isOwner() || $this->isSupervisor();
     }
 
     public function roleLabel(): string
@@ -60,6 +73,7 @@ class User extends Authenticatable
         return match ($this->role) {
             'administrator' => 'Administrator',
             'owner' => 'Owner',
+            'supervisor' => 'Supervisor',
             default => 'Admin Toko',
         };
     }
@@ -70,7 +84,11 @@ class User extends Authenticatable
             return true;
         }
 
-        return $this->isOwner() && (bool) $this->all_branches;
+        if ($this->isOwner() || $this->isSupervisor()) {
+            return (bool) $this->all_branches;
+        }
+
+        return false;
     }
 
     /**
@@ -85,7 +103,7 @@ class User extends Authenticatable
             return null;
         }
 
-        if ($this->isOwner()) {
+        if ($this->isOwner() || $this->isSupervisor()) {
             return $this->branches()->pluck('branches.id')->map(fn ($id) => (int) $id)->all();
         }
 

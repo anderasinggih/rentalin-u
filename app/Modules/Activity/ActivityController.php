@@ -15,7 +15,7 @@ class ActivityController extends Controller
     {
         $user = Auth::user();
         $search = trim((string) $request->query('q', ''));
-        $branchFilter = $user->isOwner() ? $request->query('branch', BranchContext::activeBranchId($user) ?? 'all') : $user->branch_id;
+        $branchFilter = $user->hasBranchScopeSwitcher() ? $request->query('branch', BranchContext::activeBranchId($user) ?? 'all') : $user->branch_id;
 
         $query = ActivityLog::query()->with(['user', 'branch'])->orderByDesc('created_at')->orderByDesc('id');
         $allowedIds = $user->accessibleBranchIds();

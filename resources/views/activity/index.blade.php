@@ -8,12 +8,12 @@
       <div>
         <h1 class="text-lg font-bold">Aktivitas</h1>
         <p class="text-xs opacity-60">
-          {{ auth()->user()->isOwner() ? 'Riwayat seluruh aktivitas cabang & pengguna' : 'Riwayat aktivitas Cabang ' . (auth()->user()->branch?->name ?? '') }}
+          {{ auth()->user()->hasBranchScopeSwitcher() ? 'Riwayat aktivitas cabang yang dikelola' : 'Riwayat aktivitas Cabang ' . (auth()->user()->branch?->name ?? '') }}
         </p>
       </div>
 
       <form method="GET" action="{{ route('activity.index') }}" class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
-        @if(auth()->user()->isOwner())
+        @if(auth()->user()->hasBranchScopeSwitcher())
           <select name="branch" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-44">
             <option value="all" {{ $branchFilter === 'all' || $branchFilter === null ? 'selected' : '' }}>Semua Cabang</option>
             @foreach($branches as $br)

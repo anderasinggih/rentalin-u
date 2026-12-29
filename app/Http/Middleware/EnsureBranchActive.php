@@ -18,12 +18,12 @@ class EnsureBranchActive
         }
 
         $blockedAdmin = $user->isAdminToko() && $user->branch && ! $user->branch->is_active;
-        $blockedScopedOwner = $user->isOwner()
+        $blockedMultiScoped = ($user->isOwner() || $user->isSupervisor())
             && ! $user->hasAllBranches()
             && $user->branches()->exists()
             && ! $user->branches()->where('is_active', true)->exists();
 
-        if ($blockedAdmin || $blockedScopedOwner) {
+        if ($blockedAdmin || $blockedMultiScoped) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

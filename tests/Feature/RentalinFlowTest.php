@@ -680,4 +680,136 @@ class RentalinFlowTest extends TestCase
             ->assertSee('Dimas Pratama')
             ->assertSee('Langganan tetap tiap akhir pekan');
     }
+
+    public function test_supervisor_read_only_and_multi_branch_assignment(): void
+    {
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $pwt = Branch::where('code', 'PWT')->firstOrFail();
+        $jog = Branch::where('code', 'JOG')->firstOrFail();
+        $smg = Branch::where('code', 'SMG')->firstOrFail();
+
+        // Owner bisa membuat akun Supervisor untuk Semua Cabang & beberapa cabang tertentu
+        $this->actingAs($owner)->post(route('users.store'), [
+            'name' => 'Sup All',
+            'email' => 'supall@rentalin.test',
+            'password' => 'password',
+            'role' => 'supervisor',
+            'all_branches' => '1',
+        ])->assertRedirect();
+
+        $this->actingAs($owner)->post(route('users.store'), [
+            'name' => 'Sup PWT-JOG',
+            'email' => 'suppwtjog@rentalin.test',
+            'password' => 'password',
+            'role' => 'supervisor',
+            'branch_ids' => [$pwt->id, $jog->id],
+        ])->assertRedirect();
+
+        $supAll = User::where('email', 'supall@rentalin.test')->firstOrFail();
+        $supScoped = User::where('email', 'suppwtjog@rentalin.test')->firstOrFail();
+
+        $this->assertTrue($supAll->isSupervisor());
+        $this->assertTrue($supAll->hasAllBranches());
+        $this->assertFalse($supScoped->hasAllBranches());
+        $this->assertTrue($supScoped->canAccessBranch($pwt->id));
+        $this->assertTrue($supScoped->canAccessBranch($jog->id));
+        $this->assertFalse($supScoped->canAccessBranch($smg->id));
+
+        // Supervisor bisa melihat semua halaman operasional (read-only) & branch scope sesuai asosiasinya
+        $this->actingAs($supAll)->get(route('bookings.index'))
+            ->assertOk()
+            ->assertSee('iPhone 14 Pro Ungu #1')
+            ->assertDontSee('Tambah Pesanan')
+            ->assertDontSee('Analisis &amp; CRM', false);
+
+        $this->actingAs($supScoped)->get(route('bookings.index'))
+            ->assertOk()
+            ->assertSee('iPhone 13 Pink #1')
+            ->assertSee('iPhone 15 Pink #1')
+            ->assertDontSee('iPhone 14 Pro Ungu #1');
+
+        $this->actingAs($supScoped)->get(route('finance.index'))
+            ->assertOk()
+            ->assertSee('Pemasukan')
+            ->assertDontSee('Tulis catatan keuangan');
+
+        $this->actingAs($supScoped)->get(route('recap.index'))
+            ->assertOk()
+            ->assertSee('Purwokerto')
+            ->assertSee('Yogyakarta')
+            ->assertDontSee('Semarang');
+
+        $this->actingAs($supScoped)->get(route('activity.index'))
+            ->assertOk()
+            ->assertSee('Dimas Pratama')
+            ->assertSee('Alya Kusuma');
+
+        // Pengaturan: hanya boleh Unit & Voucher (read-only); Cabang & Akun dan QRIS dilarang (403)
+        $this->actingAs($supScoped)->get(route('settings.index'))
+            ->assertOk()
+            ->assertSee('iPhone 13 Pink #1')
+            ->assertDontSee('Tambah Unit')
+            ->assertDontSee('Cabang &amp; Akun', false)
+            ->assertDontSee('QRIS Pembayaran');
+        $this->actingAs($supScoped)->get(route('settings.index', ['tab' => 'voucher']))
+            ->assertOk()
+            ->assertSee('MAHASISWA20')
+            ->assertDontSee('Buat Voucher');
+        $this->actingAs($supScoped)->get(route('settings.index', ['tab' => 'cabang']))->assertForbidden();
+        $this->actingAs($supScoped)->get(route('settings.index', ['tab' => 'qris']))->assertForbidden();
+        $this->actingAs($supScoped)->get(route('admin.analytics'))->assertForbidden();
+
+        // Switch branch boleh ke cabang miliknya, ditolak ke SMG
+        $this->actingAs($supScoped)->post(route('owner.switch-branch'), ['branch_id' => $pwt->id])->assertRedirect();
+        $this->actingAs($supScoped)->post(route('owner.switch-branch'), ['branch_id' => $smg->id])->assertForbidden();
+
+        // Semua aksi tulis (POST/PUT/PATCH/DELETE) diblokir 403 untuk Supervisor
+        $unit = Unit::where('name', 'iPhone 13 Pink #2')->firstOrFail();
+        $booking = Booking::where('customer_name', 'Dimas Pratama')->firstOrFail();
+        $voucher = Voucher::where('code', 'MAHASISWA20')->firstOrFail();
+        $note = MoneyNote::firstOrFail();
+
+        $this->actingAs($supAll)->post(route('bookings.store'), ['unit_id' => $unit->id, 'customer_name' => 'X'])->assertForbidden();
+        $this->actingAs($supAll)->patch(route('bookings.status', $booking), ['status' => 'active'])->assertForbidden();
+        $this->actingAs($supAll)->delete(route('bookings.destroy', $booking))->assertForbidden();
+        $this->actingAs($supAll)->post(route('bookings.pay.request', $booking))->assertForbidden();
+        $this->actingAs($supAll)->post(route('bookings.pay.approve', $booking))->assertForbidden();
+        $this->actingAs($supAll)->post(route('units.store'), ['name' => 'X'])->assertForbidden();
+        $this->actingAs($supAll)->put(route('units.update', $unit), ['name' => 'X', 'daily_rate' => 1])->assertForbidden();
+        $this->actingAs($supAll)->patch(route('units.toggle', $unit))->assertForbidden();
+        $this->actingAs($supAll)->delete(route('units.destroy', $unit))->assertForbidden();
+        $this->actingAs($supAll)->post(route('vouchers.store'), ['code' => 'X'])->assertForbidden();
+        $this->actingAs($supAll)->patch(route('vouchers.toggle', $voucher))->assertForbidden();
+        $this->actingAs($supAll)->delete(route('vouchers.destroy', $voucher))->assertForbidden();
+        $this->actingAs($supAll)->post(route('finance.store'), ['type' => 'expense', 'amount' => 1000, 'payment_method' => 'Tunai', 'note' => 'X'])->assertForbidden();
+        $this->actingAs($supAll)->delete(route('finance.destroy', $note))->assertForbidden();
+        $this->actingAs($supAll)->post(route('users.store'), ['name' => 'X'])->assertForbidden();
+        $this->actingAs($supAll)->post(route('settings.qris'), ['branch_id' => $pwt->id, 'qris_payload' => 'x'])->assertForbidden();
+
+        // Scoped Owner hanya bisa membuat Supervisor di cabangnya sendiri, ditolak jika pilih cabang lain
+        $this->actingAs($owner)->post(route('users.store'), [
+            'name' => 'Owner Scoped PWT',
+            'email' => 'scopedowner@rentalin.test',
+            'password' => 'password',
+            'role' => 'owner',
+            'branch_ids' => [$pwt->id],
+        ])->assertRedirect();
+        $scopedOwner = User::where('email', 'scopedowner@rentalin.test')->firstOrFail();
+
+        $this->actingAs($scopedOwner)->post(route('users.store'), [
+            'name' => 'Sup Dari Scoped',
+            'email' => 'supfromscoped@rentalin.test',
+            'password' => 'password',
+            'role' => 'supervisor',
+            'branch_ids' => [$pwt->id],
+        ])->assertRedirect();
+
+        $this->actingAs($scopedOwner)->post(route('users.store'), [
+            'name' => 'Sup Lintas Terlarang',
+            'email' => 'supbad@rentalin.test',
+            'password' => 'password',
+            'role' => 'supervisor',
+            'branch_ids' => [$smg->id],
+        ])->assertForbidden();
+    }
 }

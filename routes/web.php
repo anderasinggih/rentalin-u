@@ -22,46 +22,54 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 Route::middleware(['auth', 'branch.active'])->group(function () {
     Route::get('/', fn () => redirect()->route('bookings.index'));
 
-    // Menu 1: Pesanan & Kalender
+    // Menu 1: Pesanan & Kalender (Read)
     Route::get('/pesanan', [BookingController::class, 'index'])->name('bookings.index');
-    Route::post('/pesanan', [BookingController::class, 'store'])->name('bookings.store');
-    Route::patch('/pesanan/{booking}/status', [BookingController::class, 'updateStatus'])->name('bookings.status');
-    Route::delete('/pesanan/{booking}', [BookingController::class, 'destroy'])->name('bookings.destroy');
     Route::get('/pesanan/{booking}/bayar', [BookingController::class, 'pay'])->name('bookings.pay');
-    Route::post('/pesanan/{booking}/bayar/ajukan', [BookingController::class, 'requestPayment'])->name('bookings.pay.request');
 
-    // Menu 2: Unit & Voucher Promo
+    // Menu 2: Unit & Voucher Promo (Read redirect)
     Route::get('/unit-voucher', [CatalogController::class, 'index'])->name('catalog.index');
-    Route::post('/units', [CatalogController::class, 'storeUnit'])->name('units.store');
-    Route::put('/units/{unit}', [CatalogController::class, 'updateUnit'])->name('units.update');
-    Route::patch('/units/{unit}/toggle', [CatalogController::class, 'toggleUnitStatus'])->name('units.toggle');
-    Route::delete('/units/{unit}', [CatalogController::class, 'destroyUnit'])->name('units.destroy');
 
-    Route::post('/vouchers', [CatalogController::class, 'storeVoucher'])->name('vouchers.store');
-    Route::put('/vouchers/{voucher}', [CatalogController::class, 'updateVoucher'])->name('vouchers.update');
-    Route::patch('/vouchers/{voucher}/toggle', [CatalogController::class, 'toggleVoucher'])->name('vouchers.toggle');
-    Route::delete('/vouchers/{voucher}', [CatalogController::class, 'destroyVoucher'])->name('vouchers.destroy');
-
-    // Menu 3: Catatan Keuangan (Money Notes)
+    // Menu 3: Catatan Keuangan (Read)
     Route::get('/keuangan', [FinanceController::class, 'index'])->name('finance.index');
-    Route::post('/keuangan', [FinanceController::class, 'store'])->name('finance.store');
-    Route::delete('/keuangan/{moneyNote}', [FinanceController::class, 'destroy'])->name('finance.destroy');
 
-    // Menu 4: Rekap
+    // Menu 4: Rekap (Read)
     Route::get('/rekap', [RecapController::class, 'index'])->name('recap.index');
 
-    // Menu 5: Aktivitas
+    // Menu 5: Aktivitas (Read)
     Route::get('/aktivitas', [ActivityController::class, 'index'])->name('activity.index');
 
-    // Menu Pengaturan (Unit, Voucher Promo, serta khusus Owner: Cabang/Akun & QRIS)
+    // Menu Pengaturan (Read; tab cabang & qris dikunci khusus Owner di controller)
     Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
+
+    // Switch filter cabang aktif (Owner, Administrator, Supervisor)
+    Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('owner.switch-branch');
 
     // In-Web Notification Endpoint
     Route::get('/notifications/due', [NotificationController::class, 'due'])->name('notifications.due');
 
-    // Owner-only Branch Switcher & Master Management
+    // Aksi tulis operasional (diblokir untuk role Supervisor read-only)
+    Route::middleware('writable')->group(function () {
+        Route::post('/pesanan', [BookingController::class, 'store'])->name('bookings.store');
+        Route::patch('/pesanan/{booking}/status', [BookingController::class, 'updateStatus'])->name('bookings.status');
+        Route::delete('/pesanan/{booking}', [BookingController::class, 'destroy'])->name('bookings.destroy');
+        Route::post('/pesanan/{booking}/bayar/ajukan', [BookingController::class, 'requestPayment'])->name('bookings.pay.request');
+
+        Route::post('/units', [CatalogController::class, 'storeUnit'])->name('units.store');
+        Route::put('/units/{unit}', [CatalogController::class, 'updateUnit'])->name('units.update');
+        Route::patch('/units/{unit}/toggle', [CatalogController::class, 'toggleUnitStatus'])->name('units.toggle');
+        Route::delete('/units/{unit}', [CatalogController::class, 'destroyUnit'])->name('units.destroy');
+
+        Route::post('/vouchers', [CatalogController::class, 'storeVoucher'])->name('vouchers.store');
+        Route::put('/vouchers/{voucher}', [CatalogController::class, 'updateVoucher'])->name('vouchers.update');
+        Route::patch('/vouchers/{voucher}/toggle', [CatalogController::class, 'toggleVoucher'])->name('vouchers.toggle');
+        Route::delete('/vouchers/{voucher}', [CatalogController::class, 'destroyVoucher'])->name('vouchers.destroy');
+
+        Route::post('/keuangan', [FinanceController::class, 'store'])->name('finance.store');
+        Route::delete('/keuangan/{moneyNote}', [FinanceController::class, 'destroy'])->name('finance.destroy');
+    });
+
+    // Owner & Administrator Management
     Route::middleware('owner')->group(function () {
-        Route::post('/switch-branch', [AuthController::class, 'switchBranch'])->name('owner.switch-branch');
         Route::put('/branches/{branch}', [AuthController::class, 'updateBranch'])->name('branches.update');
         Route::post('/users', [AuthController::class, 'storeUser'])->name('users.store');
         Route::put('/users/{user}', [AuthController::class, 'updateUser'])->name('users.update');

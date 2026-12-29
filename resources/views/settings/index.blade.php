@@ -6,6 +6,8 @@
   @php
     $isAdmin = auth()->user()->isAdministrator();
     $isOwner = auth()->user()->isOwner();
+    $isReadOnly = auth()->user()->isSupervisor();
+    $hasBranchFilter = auth()->user()->hasBranchScopeSwitcher();
     $isAllBranches = auth()->user()->hasAllBranches();
     $subTabs = [
       'unit' => 'Unit (' . $unitTotal . ')',
@@ -22,7 +24,13 @@
       <div>
         <h1 class="text-lg font-bold">Pengaturan</h1>
         <p class="text-xs opacity-60">
-          {{ $isOwner ? 'Kelola unit, voucher promo, cabang, akun pengguna, dan QRIS statis toko.' : 'Kelola daftar unit dan voucher promo Cabang ' . (auth()->user()->branch?->name ?? '-') . '.' }}
+          @if($isOwner)
+            Kelola unit, voucher promo, cabang, akun pengguna, dan QRIS statis toko.
+          @elseif($isReadOnly)
+            Lihat daftar unit dan voucher promo cabang yang dikelola (mode baca).
+          @else
+            Kelola daftar unit dan voucher promo Cabang {{ auth()->user()->branch?->name ?? '-' }}.
+          @endif
         </p>
       </div>
 
@@ -39,26 +47,28 @@
     {{-- TAB 1: UNIT --}}
     @if($tab === 'unit')
       <div class="max-w-4xl space-y-4">
-        <form method="POST" action="{{ route('units.store') }}" class="flex flex-col sm:flex-row flex-wrap gap-2">
-          @csrf
-          <input name="name" type="text" required placeholder="Nama HH (mis: iPhone 13 Pink #2)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-auto sm:flex-1 min-w-0 px-4" />
-          @if($isOwner && $activeBranchId === null)
-            <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40">
-              @foreach($branches as $br)
-                <option value="{{ $br->id }}">{{ $br->name }}</option>
-              @endforeach
-            </select>
-          @endif
-          <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif 24 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
-          <input name="half_day_rate" type="number" min="0" step="5000" placeholder="Tarif 12 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
-          <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Tambah Unit</button>
-        </form>
-        <p class="text-xs opacity-55 pl-1">Tarif 12 jam dikenakan untuk sewa sampai 12 jam. Kosongkan jika harga 12 jam mengikuti perhitungan otomatis dari tarif 24 jam.</p>
+        @unless($isReadOnly)
+          <form method="POST" action="{{ route('units.store') }}" class="flex flex-col sm:flex-row flex-wrap gap-2">
+            @csrf
+            <input name="name" type="text" required placeholder="Nama HH (mis: iPhone 13 Pink #2)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-auto sm:flex-1 min-w-0 px-4" />
+            @if($isOwner && $activeBranchId === null)
+              <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40">
+                @foreach($branches as $br)
+                  <option value="{{ $br->id }}">{{ $br->name }}</option>
+                @endforeach
+              </select>
+            @endif
+            <input name="daily_rate" type="number" min="0" step="5000" placeholder="Tarif 24 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
+            <input name="half_day_rate" type="number" min="0" step="5000" placeholder="Tarif 12 jam (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
+            <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Tambah Unit</button>
+          </form>
+          <p class="text-xs opacity-55 pl-1">Tarif 12 jam dikenakan untuk sewa sampai 12 jam. Kosongkan jika harga 12 jam mengikuti perhitungan otomatis dari tarif 24 jam.</p>
+        @endunless
 
         <form method="GET" action="{{ route('settings.index') }}" class="flex flex-wrap sm:flex-nowrap items-center gap-2">
           <input type="hidden" name="tab" value="unit" />
           <input name="uq" value="{{ $unitSearch }}" type="search" placeholder="Cari nama unit..." class="input input-sm bg-base-200 border border-base-300 rounded-full flex-1 w-auto min-w-0 px-4" />
-          @if($isOwner)
+          @if($hasBranchFilter)
             <select name="ub" onchange="this.form.submit()" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40">
               <option value="">Semua Cabang</option>
               @foreach($branches as $br)
@@ -101,17 +111,19 @@
                   <span class="badge badge-xs badge-success font-semibold">Ready</span>
                 @endif
 
-                <button type="button" onclick='openUnitModal(@json($unitEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
+                @unless($isReadOnly)
+                  <button type="button" onclick='openUnitModal(@json($unitEditPayload))' class="btn btn-xs btn-ghost rounded-full">Edit</button>
 
-                <form method="POST" action="{{ route('units.toggle', $u) }}">
-                  @csrf @method('PATCH')
-                  <button type="submit" class="btn btn-xs btn-ghost rounded-full">{{ $u->status === 'ready' ? 'Set Maint' : 'Set Ready' }}</button>
-                </form>
+                  <form method="POST" action="{{ route('units.toggle', $u) }}">
+                    @csrf @method('PATCH')
+                    <button type="submit" class="btn btn-xs btn-ghost rounded-full">{{ $u->status === 'ready' ? 'Set Maint' : 'Set Ready' }}</button>
+                  </form>
 
-                <form method="POST" action="{{ route('units.destroy', $u) }}" onsubmit="return confirm('Hapus unit ini?')">
-                  @csrf @method('DELETE')
-                  <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
-                </form>
+                  <form method="POST" action="{{ route('units.destroy', $u) }}" onsubmit="return confirm('Hapus unit ini?')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
+                  </form>
+                @endunless
               </div>
             </div>
           @empty
@@ -120,7 +132,8 @@
         </div>
       </div>
 
-      <dialog id="unitModal" class="modal modal-bottom sm:modal-middle">
+      @unless($isReadOnly)
+        <dialog id="unitModal" class="modal modal-bottom sm:modal-middle">
         <div class="modal-box max-w-sm bg-base-200 border border-base-300 p-5 rounded-3xl">
           <div class="flex items-center justify-between mb-4">
             <h3 class="font-bold text-base">Edit Unit</h3>
@@ -150,6 +163,7 @@
         </div>
         <form method="dialog" class="modal-backdrop"><button>close</button></form>
       </dialog>
+      @endunless
     @endif
 
     {{-- TAB 2: VOUCHER PROMO --}}
@@ -157,9 +171,11 @@
       <div class="max-w-4xl space-y-4">
         <div class="flex items-center justify-between">
           <div class="text-xs opacity-60">Voucher dapat dibatasi per cabang, durasi sewa minimal, kuota, dan periode aktif.</div>
-          <button type="button" onclick="openVoucherModal()" class="btn btn-sm btn-primary rounded-full px-4">
-            Buat Voucher
-          </button>
+          @unless($isReadOnly)
+            <button type="button" onclick="openVoucherModal()" class="btn btn-sm btn-primary rounded-full px-4">
+              Buat Voucher
+            </button>
+          @endunless
         </div>
 
         <div class="bg-base-200 border border-base-300 rounded-2xl divide-y divide-base-300 overflow-hidden">
@@ -201,7 +217,7 @@
                 <div class="text-xs opacity-60">Cabang: {{ $branchText }} • {{ $quotaTxt }} • {{ $periodTxt }}</div>
               </div>
 
-              @if($isAllBranches || ! $v->apply_all_branches)
+              @if(! $isReadOnly && ($isAllBranches || ! $v->apply_all_branches))
                 <div class="flex items-center gap-2 shrink-0">
                   <form method="POST" action="{{ route('vouchers.toggle', $v) }}">
                     @csrf @method('PATCH')
@@ -225,6 +241,7 @@
         </div>
       </div>
 
+      @unless($isReadOnly)
       <!-- MODAL BUAT / EDIT VOUCHER -->
       <dialog id="voucherModal" class="modal modal-bottom sm:modal-middle">
         <div class="modal-box max-w-lg bg-base-200 border border-base-300 p-5 rounded-3xl">
@@ -326,6 +343,7 @@
         </div>
         <form method="dialog" class="modal-backdrop"><button>close</button></form>
       </dialog>
+      @endunless
     @endif
 
     {{-- TAB 3: CABANG & AKUN (OWNER ONLY) --}}
@@ -409,6 +427,7 @@
                 <label class="text-xs opacity-60 pl-1">Role</label>
                 <select id="newUserRole" name="role" onchange="syncNewUserRole()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
                   <option value="admin_toko">Admin Toko</option>
+                  <option value="supervisor">Supervisor (Read-Only)</option>
                   @if($isAllBranches)
                     <option value="owner">Owner</option>
                   @endif
@@ -427,25 +446,25 @@
               </div>
             </div>
 
-            @if($isAllBranches)
-              <div id="newUserOwnerBranchesWrap" class="hidden bg-base-100 border border-base-300 rounded-2xl p-3 space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold">Cabang yang Dikelola Owner</span>
+            <div id="newUserOwnerBranchesWrap" class="hidden bg-base-100 border border-base-300 rounded-2xl p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">Cabang yang Dikelola</span>
+                @if($isAllBranches)
                   <label class="flex items-center gap-2 cursor-pointer text-xs">
                     <input id="newUserAllBranches" name="all_branches" value="1" type="checkbox" onchange="syncNewOwnerAll()" class="checkbox checkbox-xs checkbox-primary" />
                     <span>Semua Cabang</span>
                   </label>
-                </div>
-                <div id="newUserOwnerBranchList" class="flex flex-wrap gap-2">
-                  @foreach($branches as $br)
-                    <label class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-200 border border-base-300 text-xs cursor-pointer">
-                      <input type="checkbox" name="branch_ids[]" value="{{ $br->id }}" class="checkbox checkbox-xs checkbox-primary" />
-                      <span>{{ $br->name }}</span>
-                    </label>
-                  @endforeach
-                </div>
+                @endif
               </div>
-            @endif
+              <div id="newUserOwnerBranchList" class="flex flex-wrap gap-2">
+                @foreach($branches as $br)
+                  <label class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-200 border border-base-300 text-xs cursor-pointer">
+                    <input type="checkbox" name="branch_ids[]" value="{{ $br->id }}" class="checkbox checkbox-xs checkbox-primary" />
+                    <span>{{ $br->name }}</span>
+                  </label>
+                @endforeach
+              </div>
+            </div>
 
             <div class="flex justify-end pt-1">
               <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Buat Akun</button>
@@ -469,7 +488,13 @@
                     @php
                       $scopeLabel = $u->hasAllBranches()
                           ? 'Semua Cabang'
-                          : ($u->isOwner() ? ($u->branches->pluck('name')->implode(', ') ?: 'Belum diatur') : ($u->branch?->name ?? '-'));
+                          : (($u->isOwner() || $u->isSupervisor()) ? ($u->branches->pluck('name')->implode(', ') ?: 'Belum diatur') : ($u->branch?->name ?? '-'));
+                      $roleBadge = match ($u->role) {
+                          'administrator' => 'badge-warning',
+                          'owner' => 'badge-primary',
+                          'supervisor' => 'badge-info',
+                          default => 'badge-neutral',
+                      };
                       $userEditPayload = [
                           'action' => route('users.update', $u),
                           'name' => $u->name,
@@ -485,7 +510,7 @@
                       <td class="text-sm font-medium whitespace-nowrap">{{ $u->name }}</td>
                       <td class="text-xs opacity-75 whitespace-nowrap">{{ $u->email }}</td>
                       <td class="whitespace-nowrap">
-                        <span class="badge badge-xs {{ $u->isAdministrator() ? 'badge-warning' : ($u->isOwner() ? 'badge-primary' : 'badge-neutral') }} font-semibold">
+                        <span class="badge badge-xs {{ $roleBadge }} font-semibold">
                           {{ $u->roleLabel() }}
                         </span>
                       </td>
@@ -557,6 +582,7 @@
                 <input type="hidden" id="euRoleFallback" name="role" value="owner" disabled />
                 <select id="euRole" name="role" onchange="syncEditUserRole()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5">
                   <option value="admin_toko">Admin Toko</option>
+                  <option value="supervisor">Supervisor (Read-Only)</option>
                   @if($isAllBranches)
                     <option value="owner">Owner</option>
                   @endif
@@ -574,25 +600,25 @@
                 </select>
               </div>
             </div>
-            @if($isAllBranches)
-              <div id="euOwnerBranchesWrap" class="hidden bg-base-100 border border-base-300 rounded-2xl p-3 space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold">Cabang yang Dikelola Owner</span>
+            <div id="euOwnerBranchesWrap" class="hidden bg-base-100 border border-base-300 rounded-2xl p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">Cabang yang Dikelola</span>
+                @if($isAllBranches)
                   <label class="flex items-center gap-2 cursor-pointer text-xs">
                     <input id="euAllBranches" name="all_branches" value="1" type="checkbox" onchange="syncEditOwnerAll()" class="checkbox checkbox-xs checkbox-primary" />
                     <span>Semua Cabang</span>
                   </label>
-                </div>
-                <div id="euOwnerBranchList" class="flex flex-wrap gap-2">
-                  @foreach($branches as $br)
-                    <label class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-200 border border-base-300 text-xs cursor-pointer">
-                      <input type="checkbox" name="branch_ids[]" value="{{ $br->id }}" class="eu-branch-cb checkbox checkbox-xs checkbox-primary" />
-                      <span>{{ $br->name }}</span>
-                    </label>
-                  @endforeach
-                </div>
+                @endif
               </div>
-            @endif
+              <div id="euOwnerBranchList" class="flex flex-wrap gap-2">
+                @foreach($branches as $br)
+                  <label class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-200 border border-base-300 text-xs cursor-pointer">
+                    <input type="checkbox" name="branch_ids[]" value="{{ $br->id }}" class="eu-branch-cb checkbox checkbox-xs checkbox-primary" />
+                    <span>{{ $br->name }}</span>
+                  </label>
+                @endforeach
+              </div>
+            </div>
             <div class="pt-2 flex justify-end gap-2">
               <button type="button" onclick="document.getElementById('userModal').close()" class="btn btn-sm btn-ghost rounded-full">Batal</button>
               <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
@@ -665,6 +691,7 @@
   </section>
 @endsection
 
+@unless($isReadOnly)
 @push('scripts')
 <script>
   const STORE_VOUCHER_URL = "{{ route('vouchers.store') }}";
@@ -710,7 +737,7 @@
     const single = document.getElementById('newUserSingleWrap');
     const multi = document.getElementById('newUserOwnerBranchesWrap');
     if (single) single.classList.toggle('hidden', role !== 'admin_toko');
-    if (multi) multi.classList.toggle('hidden', role !== 'owner');
+    if (multi) multi.classList.toggle('hidden', role !== 'owner' && role !== 'supervisor');
   }
 
   function syncNewOwnerAll() {
@@ -752,7 +779,7 @@
     const single = document.getElementById('euSingleWrap');
     const multi = document.getElementById('euOwnerBranchesWrap');
     if (single) single.classList.toggle('hidden', role !== 'admin_toko');
-    if (multi) multi.classList.toggle('hidden', role !== 'owner');
+    if (multi) multi.classList.toggle('hidden', role !== 'owner' && role !== 'supervisor');
   }
 
   function syncEditOwnerAll() {
@@ -842,3 +869,4 @@
   }
 </script>
 @endpush
+@endunless

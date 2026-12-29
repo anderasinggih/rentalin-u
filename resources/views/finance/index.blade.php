@@ -19,30 +19,32 @@
       </div>
     </div>
 
-    <form method="POST" action="{{ route('finance.store') }}" class="flex flex-col sm:flex-row flex-wrap gap-2">
-      @csrf
-      <select name="type" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-36 font-medium">
-        @if(auth()->user()->isOwner())<option value="income">Pemasukan</option>@endif
-        <option value="expense">Pengeluaran</option>
-      </select>
-
-      @if(auth()->user()->isOwner() && $activeBranchId === null)
-        <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-36">
-          @foreach($branches as $br)
-            <option value="{{ $br->id }}">{{ $br->name }}</option>
-          @endforeach
+    @unless(auth()->user()->isSupervisor())
+      <form method="POST" action="{{ route('finance.store') }}" class="flex flex-col sm:flex-row flex-wrap gap-2">
+        @csrf
+        <select name="type" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-36 font-medium">
+          @if(auth()->user()->isOwner())<option value="income">Pemasukan</option>@endif
+          <option value="expense">Pengeluaran</option>
         </select>
-      @endif
 
-      <input name="amount" type="number" min="1" step="500" required placeholder="Nominal (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
-      <select name="payment_method" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-28">
-        <option value="QRIS">QRIS</option>
-        <option value="Tunai">Tunai</option>
-        <option value="Transfer">Transfer</option>
-      </select>
-      <input name="note" type="text" required placeholder="Tulis catatan keuangan..." class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-auto sm:flex-1 min-w-0 px-4" />
-      <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
-    </form>
+        @if(auth()->user()->isOwner() && $activeBranchId === null)
+          <select name="branch_id" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-36">
+            @foreach($branches as $br)
+              <option value="{{ $br->id }}">{{ $br->name }}</option>
+            @endforeach
+          </select>
+        @endif
+
+        <input name="amount" type="number" min="1" step="500" required placeholder="Nominal (Rp)" class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-40 px-4" />
+        <select name="payment_method" class="select select-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-28">
+          <option value="QRIS">QRIS</option>
+          <option value="Tunai">Tunai</option>
+          <option value="Transfer">Transfer</option>
+        </select>
+        <input name="note" type="text" required placeholder="Tulis catatan keuangan..." class="input input-sm bg-base-200 border border-base-300 rounded-full w-full sm:w-auto sm:flex-1 min-w-0 px-4" />
+        <button type="submit" class="btn btn-sm btn-primary rounded-full px-5">Simpan</button>
+      </form>
+    @endunless
 
     <div class="space-y-3">
       <div class="flex items-center gap-1">
@@ -62,7 +64,7 @@
                 <th>Pencatat</th>
                 <th>Metode</th>
                 <th class="text-right">Nominal</th>
-                <th></th>
+                @unless(auth()->user()->isSupervisor())<th></th>@endunless
               </tr>
             </thead>
             <tbody class="divide-y divide-base-300">
@@ -76,15 +78,17 @@
                   <td class="text-right text-sm font-bold whitespace-nowrap {{ $m->type === 'income' ? 'text-success' : 'text-error' }}">
                     {{ $m->type === 'income' ? '+' : '-' }} Rp {{ number_format($m->amount, 0, ',', '.') }}
                   </td>
-                  <td class="text-right whitespace-nowrap">
-                    <form method="POST" action="{{ route('finance.destroy', $m) }}" onsubmit="return confirm('Hapus catatan ini?')">
-                      @csrf @method('DELETE')
-                      <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
-                    </form>
-                  </td>
+                  @unless(auth()->user()->isSupervisor())
+                    <td class="text-right whitespace-nowrap">
+                      <form method="POST" action="{{ route('finance.destroy', $m) }}" onsubmit="return confirm('Hapus catatan ini?')">
+                        @csrf @method('DELETE')
+                        <button type="submit" class="btn btn-xs btn-ghost rounded-full opacity-50 hover:opacity-100">Hapus</button>
+                      </form>
+                    </td>
+                  @endunless
                 </tr>
               @empty
-                <tr><td colspan="7" class="text-center py-8 text-xs opacity-50">Belum ada catatan keuangan.</td></tr>
+                <tr><td colspan="{{ auth()->user()->isSupervisor() ? 6 : 7 }}" class="text-center py-8 text-xs opacity-50">Belum ada catatan keuangan.</td></tr>
               @endforelse
             </tbody>
           </table>

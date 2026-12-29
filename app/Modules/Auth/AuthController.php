@@ -42,10 +42,16 @@ class AuthController extends Controller
             return back()->withErrors(['email' => 'Cabang Anda sedang dinonaktifkan. Hubungi Administrator.'])->onlyInput('email');
         }
 
-        if (Auth::user()->isOwner() && ! Auth::user()->hasAllBranches() && Auth::user()->branches()->exists() && ! Auth::user()->branches()->where('is_active', true)->exists()) {
+        if (($user = Auth::user())->isOwner() && ! $user->hasAllBranches() && $user->branches()->exists() && ! $user->branches()->where('is_active', true)->exists()) {
             Auth::logout();
 
             return back()->withErrors(['email' => 'Semua cabang akun Anda sedang dinonaktifkan. Hubungi Administrator.'])->onlyInput('email');
+        }
+
+        if ($user->isSupervisor() && ! $user->hasAllBranches() && $user->branches()->exists() && ! $user->branches()->where('is_active', true)->exists()) {
+            Auth::logout();
+
+            return back()->withErrors(['email' => 'Semua cabang akun Anda sedang dinonaktifkan. Hubungi Owner.'])->onlyInput('email');
         }
 
         $request->session()->regenerate();
@@ -65,6 +71,10 @@ class AuthController extends Controller
 
     public function switchBranch(Request $request): RedirectResponse
     {
+        if (! Auth::user()->hasBranchScopeSwitcher()) {
+            abort(403);
+        }
+
         $branchId = $request->input('branch_id');
 
         if (is_numeric($branchId)) {
@@ -193,7 +203,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
-            'role' => ['required', 'in:administrator,owner,admin_toko'],
+            'role' => ['required', 'in:administrator,owner,supervisor,admin_toko'],
             'branch_id' => ['nullable', 'exists:branches,id'],
             'all_branches' => ['nullable', 'boolean'],
             'branch_ids' => ['nullable', 'array'],
@@ -223,13 +233,19 @@ class AuthController extends Controller
             abort(403, 'Hanya Owner Semua Cabang atau Administrator yang dapat membuat akun Owner.');
         }
 
-        if ($data['role'] === 'owner') {
-            $allBranches = $request->boolean('all_branches');
+        if (in_array($data['role'], ['owner', 'supervisor'], true)) {
+            $allBranches = $actor->hasAllBranches() && $request->boolean('all_branches');
             $branchIds = array_values(array_unique(array_map('intval', $data['branch_ids'] ?? [])));
+
+            foreach ($branchIds as $bid) {
+                if (! $actor->canAccessBranch($bid)) {
+                    abort(403, 'Cabang tidak termasuk dalam akses Anda.');
+                }
+            }
 
             if (! $allBranches && empty($branchIds)) {
                 return redirect()->route('settings.index', ['tab' => 'cabang'])
-                    ->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang untuk akun Owner.'])
+                    ->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang.'])
                     ->withInput();
             }
 
@@ -237,7 +253,7 @@ class AuthController extends Controller
                 'name' => trim($data['name']),
                 'email' => strtolower(trim($data['email'])),
                 'password' => $data['password'],
-                'role' => 'owner',
+                'role' => $data['role'],
                 'branch_id' => null,
                 'all_branches' => $allBranches,
             ]);
@@ -247,7 +263,7 @@ class AuthController extends Controller
                 ? 'Semua Cabang'
                 : $user->branches()->pluck('name')->implode(', ');
 
-            ActivityRecorder::record('user.created', "Membuat akun {$user->name} (owner - {$scopeTxt})", $allBranches ? null : ($branchIds[0] ?? null));
+            ActivityRecorder::record('user.created', "Membuat akun {$user->name} ({$data['role']} - {$scopeTxt})", $allBranches ? null : ($branchIds[0] ?? null));
 
             return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} berhasil dibuat.");
         }
@@ -280,7 +296,7 @@ class AuthController extends Controller
         $actor = Auth::user();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'role' => ['required', 'in:administrator,owner,admin_toko'],
+            'role' => ['required', 'in:administrator,owner,supervisor,admin_toko'],
             'branch_id' => ['nullable', 'exists:branches,id'],
             'all_branches' => ['nullable', 'boolean'],
             'branch_ids' => ['nullable', 'array'],
@@ -292,8 +308,17 @@ class AuthController extends Controller
         }
 
         if (! $actor->hasAllBranches()) {
-            if ($user->isOwner() || $data['role'] === 'owner' || ! ($user->branch_id && $actor->canAccessBranch($user->branch_id))) {
+            if ($user->isOwner() || $data['role'] === 'owner') {
                 abort(403);
+            }
+            if ($user->isAdminToko() && ! ($user->branch_id && $actor->canAccessBranch($user->branch_id))) {
+                abort(403);
+            }
+            if ($user->isSupervisor()) {
+                $targetBranches = $user->branches()->pluck('branches.id');
+                if ($user->all_branches || $targetBranches->contains(fn ($id) => ! $actor->canAccessBranch((int) $id))) {
+                    abort(403);
+                }
             }
         }
 
@@ -321,25 +346,31 @@ class AuthController extends Controller
             return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akun {$user->name} diperbarui.");
         }
 
-        if ($data['role'] === 'owner') {
-            $allBranches = $request->boolean('all_branches');
+        if (in_array($data['role'], ['owner', 'supervisor'], true)) {
+            $allBranches = $actor->hasAllBranches() && $request->boolean('all_branches');
             $branchIds = array_values(array_unique(array_map('intval', $data['branch_ids'] ?? [])));
+
+            foreach ($branchIds as $bid) {
+                if (! $actor->canAccessBranch($bid)) {
+                    abort(403);
+                }
+            }
 
             if (! $allBranches && empty($branchIds)) {
                 return redirect()->route('settings.index', ['tab' => 'cabang'])
-                    ->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang untuk akun Owner.']);
+                    ->withErrors(['branch_ids' => 'Pilih minimal 1 cabang atau centang Semua Cabang.']);
             }
 
             $user->update([
                 'name' => trim($data['name']),
-                'role' => 'owner',
+                'role' => $data['role'],
                 'branch_id' => null,
                 'all_branches' => $allBranches,
             ]);
             $user->branches()->sync($allBranches ? [] : $branchIds);
 
             $scopeTxt = $allBranches ? 'Semua Cabang' : $user->branches()->pluck('name')->implode(', ');
-            ActivityRecorder::record('user.updated', "Memperbarui akses akun {$user->name} (owner - {$scopeTxt})", null);
+            ActivityRecorder::record('user.updated', "Memperbarui akses akun {$user->name} ({$data['role']} - {$scopeTxt})", null);
 
             return redirect()->route('settings.index', ['tab' => 'cabang'])->with('status', "Akses akun {$user->name} diperbarui.");
         }
@@ -379,8 +410,17 @@ class AuthController extends Controller
         }
 
         if (! $actor->hasAllBranches()) {
-            if ($user->isOwner() || ! ($user->branch_id && $actor->canAccessBranch($user->branch_id))) {
+            if ($user->isOwner()) {
                 abort(403);
+            }
+            if ($user->isAdminToko() && ! ($user->branch_id && $actor->canAccessBranch($user->branch_id))) {
+                abort(403);
+            }
+            if ($user->isSupervisor()) {
+                $targetBranches = $user->branches()->pluck('branches.id');
+                if ($user->all_branches || $targetBranches->contains(fn ($id) => ! $actor->canAccessBranch((int) $id))) {
+                    abort(403);
+                }
             }
         }
 

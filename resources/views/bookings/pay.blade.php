@@ -6,6 +6,7 @@
   @php
     $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.');
     $isOwner = auth()->user()->isOwner();
+    $isReadOnly = auth()->user()->isSupervisor();
   @endphp
 
   <section class="max-w-md mx-auto space-y-4">
@@ -62,7 +63,7 @@
       <a href="{{ $booking->publicInvoiceUrl() }}" target="_blank" class="btn btn-sm btn-ghost rounded-full">Invoice</a>
       <a href="{{ $booking->waShareUrl() }}" target="_blank" rel="noopener" class="btn btn-sm btn-ghost text-success rounded-full">Kirim WA</a>
 
-      @if($booking->payment_status === 'unpaid' && ! $isOwner)
+      @if($booking->payment_status === 'unpaid' && ! $isOwner && ! $isReadOnly)
         <form method="POST" action="{{ route('bookings.pay.request', $booking) }}">
           @csrf
           <button type="submit" class="btn btn-sm btn-primary rounded-full">Pelanggan sudah bayar, ajukan ACC</button>
@@ -80,7 +81,7 @@
           @csrf
           <button type="submit" class="btn btn-sm btn-primary rounded-full">ACC Pembayaran</button>
         </form>
-      @elseif($booking->payment_status === 'paid' && $booking->status === 'booked')
+      @elseif($booking->payment_status === 'paid' && $booking->status === 'booked' && ! $isReadOnly)
         <form method="POST" action="{{ route('bookings.status', $booking) }}">
           @csrf @method('PATCH')
           <input type="hidden" name="status" value="active" />

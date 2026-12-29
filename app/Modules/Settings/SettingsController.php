@@ -34,7 +34,7 @@ class SettingsController extends Controller
 
         $unitSearch = trim((string) $request->query('uq', ''));
         $unitStatus = (string) $request->query('us', 'all');
-        $unitBranch = $user->isOwner() && is_numeric($request->query('ub')) ? (int) $request->query('ub') : null;
+        $unitBranch = $user->hasBranchScopeSwitcher() && is_numeric($request->query('ub')) ? (int) $request->query('ub') : null;
         if ($unitBranch !== null && ! $user->canAccessBranch($unitBranch)) {
             abort(403);
         }
@@ -105,6 +105,12 @@ class SettingsController extends Controller
                     $q->where('id', $user->id)
                         ->orWhere(function ($sub) use ($allowedBranchIds) {
                             $sub->where('role', 'admin_toko')->whereIn('branch_id', $allowedBranchIds ?: [-1]);
+                        })
+                        ->orWhere(function ($sub) use ($allowedBranchIds) {
+                            $sub->where('role', 'supervisor')
+                                ->where('all_branches', false)
+                                ->whereHas('branches', fn ($bq) => $bq->whereIn('branches.id', $allowedBranchIds ?: [-1]))
+                                ->whereDoesntHave('branches', fn ($bq) => $bq->whereNotIn('branches.id', $allowedBranchIds ?: [-1]));
                         });
                 });
             }

@@ -5,7 +5,7 @@
 @section('content')
   <section class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      @if(auth()->user()->isOwner())
+      @if(auth()->user()->hasBranchScopeSwitcher())
         <div class="flex flex-wrap items-center gap-1.5">
           <a href="{{ route('recap.index', ['month' => $month, 'branch' => 'all']) }}"
              class="btn btn-sm rounded-full whitespace-nowrap {{ $activeBranchId === null ? 'btn-primary' : 'btn-ghost' }}">
@@ -51,7 +51,7 @@
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-      @if(auth()->user()->isOwner())
+      @if(auth()->user()->hasBranchScopeSwitcher())
         <div class="lg:col-span-7 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-bold">Rekap Per Cabang</h2>
@@ -99,7 +99,7 @@
         </div>
       @endif
 
-      <div class="{{ auth()->user()->isOwner() ? 'lg:col-span-5' : 'lg:col-span-12' }} space-y-3">
+      <div class="{{ auth()->user()->hasBranchScopeSwitcher() ? 'lg:col-span-5' : 'lg:col-span-12' }} space-y-3">
         <h2 class="text-base font-bold">Pemakaian Unit</h2>
         <div class="bg-base-200 border border-base-300 rounded-2xl overflow-hidden">
           <div class="overflow-x-auto">
