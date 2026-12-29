@@ -41,6 +41,7 @@
           <a href="{{ route('finance.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('finance.*') ? 'btn-primary' : 'btn-ghost' }}">Keuangan</a>
           <a href="{{ route('recap.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('recap.*') ? 'btn-primary' : 'btn-ghost' }}">Rekap</a>
           <a href="{{ route('activity.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('activity.*') ? 'btn-primary' : 'btn-ghost' }}">Aktivitas</a>
+          <a href="{{ route('blacklist.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('blacklist.*') ? 'btn-primary' : 'btn-ghost' }}">Blacklist</a>
           <a href="{{ route('settings.index') }}" class="btn btn-sm rounded-full {{ request()->routeIs('settings.*', 'catalog.*') ? 'btn-primary' : 'btn-ghost' }}">Pengaturan</a>
           @if(auth()->user()->isAdministrator())
             <a href="{{ route('admin.analytics') }}" class="btn btn-sm rounded-full {{ request()->routeIs('admin.*') ? 'btn-primary' : 'btn-ghost' }}">Analisis &amp; CRM</a>
@@ -121,13 +122,11 @@
         ['route' => 'finance.index', 'match' => 'finance.*', 'label' => 'Kas'],
         ['route' => 'recap.index', 'match' => 'recap.*', 'label' => 'Rekap'],
         ['route' => 'activity.index', 'match' => 'activity.*', 'label' => 'Aktivitas'],
+        ['route' => 'blacklist.index', 'match' => 'blacklist.*', 'label' => 'Blacklist'],
         ['route' => 'settings.index', 'match' => 'settings.*', 'label' => 'Pengaturan'],
       ];
-      if (auth()->user()->isAdministrator()) {
-        $tabs[] = ['route' => 'admin.analytics', 'match' => 'admin.*', 'label' => 'Analisis'];
-      }
     @endphp
-    <div class="grid {{ auth()->user()->isAdministrator() ? 'grid-cols-6' : 'grid-cols-5' }} h-14 max-w-lg mx-auto px-1">
+    <div class="grid grid-cols-6 h-14 max-w-lg mx-auto px-1">
       @foreach($tabs as $t)
         @php $isActive = request()->routeIs($t['match']); @endphp
         <a href="{{ route($t['route']) }}"
@@ -196,6 +195,14 @@
               @endforeach
             </select>
           </form>
+        </div>
+      @endif
+
+      @if(auth()->user()->isAdministrator())
+        <div class="pt-2 border-t border-base-300">
+          <a href="{{ route('admin.analytics') }}" class="btn btn-sm btn-outline w-full rounded-xl {{ request()->routeIs('admin.*') ? 'btn-primary' : '' }}">
+            Analisis &amp; CRM
+          </a>
         </div>
       @endif
 

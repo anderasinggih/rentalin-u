@@ -812,4 +812,115 @@ class RentalinFlowTest extends TestCase
             'branch_ids' => [$smg->id],
         ])->assertForbidden();
     }
+
+    public function test_blacklist_cross_role_permissions_and_rentspace_api(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        config()->set('services.vercel_blob.token', null);
+
+        $branch = \App\Models\Branch::create(['name' => 'Solo', 'code' => 'SLO', 'is_active' => true]);
+
+        $owner = \App\Models\User::create([
+            'name' => 'Owner Solo',
+            'email' => 'owner-bl@rentalin.test',
+            'password' => 'password',
+            'role' => 'owner',
+        ]);
+        $supervisor = \App\Models\User::create([
+            'name' => 'Supervisor Solo',
+            'email' => 'sup-bl@rentalin.test',
+            'password' => 'password',
+            'role' => 'supervisor',
+        ]);
+        $supervisor->branches()->sync([$branch->id]);
+
+        $adminToko = \App\Models\User::create([
+            'name' => 'Admin Solo',
+            'email' => 'admin-bl@rentalin.test',
+            'password' => 'password',
+            'role' => 'admin_toko',
+            'branch_id' => $branch->id,
+        ]);
+
+        // All roles including supervisor can access and post
+        $this->actingAs($supervisor)->get(route('blacklist.index'))->assertOk()->assertSee('Daftar Blacklist');
+
+        $file = \Illuminate\Http\UploadedFile::fake()->image('ktp-bukti.jpg');
+        $this->actingAs($supervisor)->post(route('blacklist.store'), [
+            'subject_name' => 'Terlapor Test',
+            'subject_phone' => '08123456789',
+            'body' => 'Kabur bawa unit tanpa kabar',
+            'files' => [$file],
+        ])->assertRedirect();
+
+        $supPost = \App\Models\BlacklistPost::where('subject_name', 'Terlapor Test')->firstOrFail();
+        $this->assertCount(1, $supPost->attachments);
+        $this->assertSame('Supervisor Solo', $supPost->author_name);
+
+        $att = $supPost->attachments->first();
+        $this->actingAs($adminToko)->get(route('blacklist.attachment', $att))->assertOk();
+
+        // Admin Toko can post text-only and comment on supervisor post
+        $this->actingAs($adminToko)->post(route('blacklist.store'), [
+            'body' => 'Catatan singkat tanpa lampiran',
+        ])->assertRedirect();
+        $adminPost = \App\Models\BlacklistPost::where('body', 'Catatan singkat tanpa lampiran')->firstOrFail();
+
+        $this->actingAs($adminToko)->post(route('blacklist.comments.store', $supPost), [
+            'body' => 'Komentar dari admin toko',
+        ])->assertRedirect();
+        $adminComment = $supPost->comments()->firstOrFail();
+
+        // Non-owner cannot delete someone else's post or comment
+        $this->actingAs($adminToko)->delete(route('blacklist.destroy', $supPost))->assertForbidden();
+        $this->actingAs($supervisor)->delete(route('blacklist.comments.destroy', $adminComment))->assertForbidden();
+
+        // Non-owner CAN delete their own post/comment
+        $this->actingAs($adminToko)->delete(route('blacklist.destroy', $adminPost))->assertRedirect();
+        $this->assertDatabaseMissing('blacklist_posts', ['id' => $adminPost->id]);
+
+        // Owner CAN delete anyone's comment and post
+        $this->actingAs($owner)->delete(route('blacklist.comments.destroy', $adminComment))->assertRedirect();
+        $this->actingAs($owner)->delete(route('blacklist.destroy', $supPost))->assertRedirect();
+        $this->assertDatabaseMissing('blacklist_posts', ['id' => $supPost->id]);
+
+        // RentSpace REST API checks
+        $this->getJson('/api/blacklist')->assertUnauthorized();
+
+        $apiCreate = $this->withHeaders(['X-Api-Key' => 'test-blacklist-token'])
+            ->postJson('/api/blacklist', [
+                'subject_name' => 'Penipu RentSpace',
+                'subject_phone' => '0899999999',
+                'body' => 'Diposting dari website RentSpace',
+                'author_name' => 'Admin RentSpace',
+                'author_role' => 'Partner',
+                'author_branch' => 'RentSpace Pusat',
+                'source' => 'rentspace',
+            ]);
+        $apiCreate->assertCreated()->assertJsonPath('data.source', 'rentspace');
+        $apiPostId = $apiCreate->json('data.id');
+
+        $this->actingAs($supervisor)->get(route('blacklist.index'))
+            ->assertOk()
+            ->assertSee('Penipu RentSpace')
+            ->assertSee('RentSpace');
+
+        $this->withHeaders(['Authorization' => 'Bearer test-blacklist-token'])
+            ->postJson("/api/blacklist/{$apiPostId}/comments", [
+                'body' => 'Update dari RentSpace',
+                'author_name' => 'CS RentSpace',
+                'source' => 'rentspace',
+            ])
+            ->assertCreated();
+
+        $this->withHeaders(['Authorization' => 'Bearer test-blacklist-token'])
+            ->getJson('/api/blacklist')
+            ->assertOk()
+            ->assertJsonFragment(['subject_name' => 'Penipu RentSpace']);
+
+        $this->withHeaders(['Authorization' => 'Bearer test-blacklist-token'])
+            ->deleteJson("/api/blacklist/{$apiPostId}")
+            ->assertOk();
+        $this->assertDatabaseMissing('blacklist_posts', ['id' => $apiPostId]);
+    }
 }

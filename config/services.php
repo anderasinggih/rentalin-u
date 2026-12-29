@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'vercel_blob' => [
+        'token' => env('BLOB_READ_WRITE_TOKEN'),
+    ],
+
+    'blacklist' => [
+        'api_token' => env('BLACKLIST_API_TOKEN'),
+    ],
+
 ];

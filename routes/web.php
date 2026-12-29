@@ -3,6 +3,7 @@
 use App\Modules\Activity\ActivityController;
 use App\Modules\Admin\AnalyticsController;
 use App\Modules\Auth\AuthController;
+use App\Modules\Blacklist\BlacklistController;
 use App\Modules\Booking\BookingController;
 use App\Modules\Catalog\CatalogController;
 use App\Modules\Finance\FinanceController;
@@ -37,6 +38,14 @@ Route::middleware(['auth', 'branch.active'])->group(function () {
 
     // Menu 5: Aktivitas (Read)
     Route::get('/aktivitas', [ActivityController::class, 'index'])->name('activity.index');
+
+    // Menu 6: Blacklist Lintas Web (Semua role termasuk Supervisor bisa lihat, posting, komentar; hapus: Owner atau pembuat sendiri)
+    Route::get('/blacklist', [BlacklistController::class, 'index'])->name('blacklist.index');
+    Route::post('/blacklist', [BlacklistController::class, 'store'])->name('blacklist.store');
+    Route::delete('/blacklist/{post}', [BlacklistController::class, 'destroy'])->name('blacklist.destroy');
+    Route::post('/blacklist/{post}/komentar', [BlacklistController::class, 'storeComment'])->name('blacklist.comments.store');
+    Route::delete('/blacklist/komentar/{comment}', [BlacklistController::class, 'destroyComment'])->name('blacklist.comments.destroy');
+    Route::get('/blacklist/lampiran/{attachment}', [BlacklistController::class, 'downloadAttachment'])->name('blacklist.attachment');
 
     // Menu Pengaturan (Read; tab cabang & qris dikunci khusus Owner di controller)
     Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
