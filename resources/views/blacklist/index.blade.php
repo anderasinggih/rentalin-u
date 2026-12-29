@@ -191,28 +191,11 @@
           class="textarea textarea-bordered w-full bg-base-100 text-sm">{{ old('body') }}</textarea>
       </div>
 
-      @if($remoteMediaEnabled)
-        <div>
-          <label class="text-xs text-base-content/70 block mb-1">Lampiran Media (disimpan di RentSpace, maks 10MB/file)</label>
-          <input id="blacklistFilesInput" type="file" name="files[]" multiple
-            class="file-input file-input-sm file-input-bordered w-full bg-base-100">
-        </div>
-      @else
-        <div class="space-y-2">
-          <div>
-            <label class="text-xs text-base-content/70 block mb-1">Link Media RentSpace / Foto (Opsional)</label>
-            <input type="text" name="attachment_urls_text" value="{{ old('attachment_urls_text') }}"
-              placeholder="https://..." class="input input-sm input-bordered w-full h-10 bg-base-100">
-          </div>
-          @if(!app()->environment('production'))
-            <div>
-              <label class="text-xs text-base-content/70 block mb-1">Atau Unggah File (Mode Lokal)</label>
-              <input id="blacklistFilesInput" type="file" name="files[]" multiple
-                class="file-input file-input-sm file-input-bordered w-full bg-base-100">
-            </div>
-          @endif
-        </div>
-      @endif
+      <div>
+        <label class="text-xs text-base-content/70 block mb-1">Lampiran File / Foto (Opsional, maks 10MB/file)</label>
+        <input id="blacklistFilesInput" type="file" name="files[]" multiple
+          class="file-input file-input-sm file-input-bordered w-full bg-base-100">
+      </div>
 
       <div id="directUploadInputs"></div>
 

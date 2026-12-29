@@ -73,7 +73,7 @@ class BlacklistController extends Controller
         $uploadedFiles = $request->file('files', []);
         if (! empty($uploadedFiles) && app()->environment('production') && ! BlobStorage::hasRemoteDriver()) {
             return back()
-                ->withErrors(['files' => 'Media disimpan di server RentSpace. Set RENTSPACE_MEDIA_UPLOAD_URL terlebih dahulu atau tempel link URL file.'])
+                ->withErrors(['files' => 'Server media RentSpace (RENTSPACE_MEDIA_UPLOAD_URL) belum dikonfigurasi.'])
                 ->withInput();
         }
 
