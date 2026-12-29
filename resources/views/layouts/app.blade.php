@@ -93,7 +93,7 @@
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-8 space-y-6">
     @if(session('status'))
       <div class="bg-base-200 border border-base-300 rounded-2xl px-4 py-2.5 text-sm font-medium no-print">
         {{ session('status') }}
@@ -115,24 +115,45 @@
   </main>
 
   <!-- NATIVE iOS-STYLE BOTTOM TAB BAR (MOBILE ONLY) -->
-  <nav aria-label="Navigasi Utama" class="fixed bottom-0 inset-x-0 z-40 md:hidden bg-base-100 border-t border-base-300 ios-tabbar no-print">
+  <nav aria-label="Navigasi Utama" class="fixed bottom-0 inset-x-0 z-40 md:hidden bg-base-100/95 backdrop-blur-md border-t border-base-300 ios-tabbar no-print">
     @php
       $tabs = [
-        ['route' => 'bookings.index', 'match' => 'bookings.*', 'label' => 'Pesanan'],
-        ['route' => 'finance.index', 'match' => 'finance.*', 'label' => 'Kas'],
-        ['route' => 'recap.index', 'match' => 'recap.*', 'label' => 'Rekap'],
-        ['route' => 'activity.index', 'match' => 'activity.*', 'label' => 'Aktivitas'],
-        ['route' => 'blacklist.index', 'match' => 'blacklist.*', 'label' => 'Blacklist'],
-        ['route' => 'settings.index', 'match' => 'settings.*', 'label' => 'Pengaturan'],
+        ['route' => 'bookings.index', 'match' => 'bookings.*', 'label' => 'Pesanan', 'icon' => 'bookings'],
+        ['route' => 'finance.index', 'match' => 'finance.*', 'label' => 'Kas', 'icon' => 'finance'],
+        ['route' => 'recap.index', 'match' => 'recap.*', 'label' => 'Rekap', 'icon' => 'recap'],
+        ['route' => 'activity.index', 'match' => 'activity.*', 'label' => 'Aktivitas', 'icon' => 'activity'],
+        ['route' => 'blacklist.index', 'match' => 'blacklist.*', 'label' => 'Blacklist', 'icon' => 'blacklist'],
+        ['route' => 'settings.index', 'match' => 'settings.*', 'label' => 'Setelan', 'icon' => 'settings'],
       ];
     @endphp
-    <div class="grid grid-cols-6 h-14 max-w-lg mx-auto px-1">
+    <div class="grid grid-cols-6 h-15 max-w-lg mx-auto px-1">
       @foreach($tabs as $t)
         @php $isActive = request()->routeIs($t['match']); @endphp
         <a href="{{ route($t['route']) }}"
-           class="flex flex-col items-center justify-center gap-1 select-none active:scale-95 transition-transform {{ $isActive ? 'text-primary font-bold' : 'text-base-content opacity-55' }}">
-          <span class="w-5 h-0.5 rounded-full {{ $isActive ? 'bg-primary' : 'bg-transparent' }}"></span>
-          <span class="text-[11px] leading-none whitespace-nowrap">{{ $t['label'] }}</span>
+           class="flex flex-col items-center justify-center gap-1 select-none active:scale-95 transition-transform px-0.5 {{ $isActive ? 'text-primary font-semibold' : 'text-base-content/55 hover:text-base-content' }}">
+          <span class="flex items-center justify-center w-8 h-6 rounded-full {{ $isActive ? 'bg-primary/15' : '' }}">
+            @switch($t['icon'])
+              @case('bookings')
+                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                @break
+              @case('finance')
+                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h2M2 10h20"/></svg>
+                @break
+              @case('recap')
+                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+                @break
+              @case('activity')
+                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                @break
+              @case('blacklist')
+                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M12 9v4M12 16h.01"/></svg>
+                @break
+              @case('settings')
+                <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c0 .7.4 1.3 1.1 1.5H21a2 2 0 0 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1.5z"/></svg>
+                @break
+            @endswitch
+          </span>
+          <span class="text-[10px] leading-none tracking-tight whitespace-nowrap">{{ $t['label'] }}</span>
         </a>
       @endforeach
     </div>
