@@ -162,7 +162,7 @@ class BlacklistController extends Controller
             'body' => trim($data['body']),
         ]);
 
-        return back()->with('status', 'Komentar ditambahkan.');
+        return back()->with('status', 'Komentar ditambahkan.')->with('open_post_id', $post->id);
     }
 
     public function destroyComment(BlacklistComment $comment): RedirectResponse
@@ -171,9 +171,10 @@ class BlacklistController extends Controller
             abort(403, 'Hanya Owner atau pembuat komentar yang dapat menghapus.');
         }
 
+        $postId = $comment->blacklist_post_id;
         $comment->delete();
 
-        return back()->with('status', 'Komentar dihapus.');
+        return back()->with('status', 'Komentar dihapus.')->with('open_post_id', $postId);
     }
 
     public function downloadAttachment(BlacklistAttachment $attachment): Response

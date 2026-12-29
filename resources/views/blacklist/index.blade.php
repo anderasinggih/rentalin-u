@@ -92,53 +92,73 @@
           </div>
         @endif
 
-        {{-- KOMENTAR --}}
-        <div class="pt-3 border-t border-base-300/60 space-y-2.5">
-          <div class="text-xs font-medium text-base-content/65">
-            Komentar ({{ $post->comments->count() }})
+        {{-- KOMENTAR ALA IG (DEFAULT TERTUTUP + PREVIEW KOMENTAR KECIL) --}}
+        @php
+          $commentCount = $post->comments->count();
+          $isCommentsOpen = (int) session('open_post_id') === (int) $post->id;
+          $previewComments = $post->comments->slice(-2);
+        @endphp
+        <div class="pt-2 border-t border-base-300/60 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <button type="button" onclick="toggleFeedComments({{ $post->id }})"
+              class="inline-flex items-center gap-1.5 text-xs text-base-content/75 hover:text-base-content transition py-0.5">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+              </svg>
+              <span class="text-[11px] font-medium">{{ $commentCount }}</span>
+            </button>
           </div>
 
-          @if($post->comments->isNotEmpty())
-            <div class="space-y-2">
-              @foreach($post->comments as $comment)
-                <div class="bg-base-200/70 border border-base-300/60 rounded-xl px-3 py-2 text-xs space-y-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span class="font-semibold text-base-content">{{ $comment->author_name }}</span>
-                      @if($comment->author_role && !str_contains($comment->author_name, $comment->author_role))
-                        <span class="badge badge-xs badge-outline">{{ $comment->author_role }}</span>
-                      @endif
-                      @if($comment->author_branch)
-                        <span class="text-base-content/60">{{ $comment->author_branch }}</span>
-                      @endif
-                      <span class="badge badge-xs {{ $comment->source === 'rentspace' ? 'badge-secondary' : 'badge-ghost border border-base-300' }}">
-                        {{ $comment->source === 'rentspace' ? 'RentSpace' : 'Rentalin' }}
-                      </span>
-                      <span class="text-[11px] text-base-content/50">
-                        {{ $comment->created_at?->timezone('Asia/Jakarta')->format('d/m H:i') }}
-                      </span>
-                    </div>
-                    @if($comment->canBeDeletedBy(auth()->user()))
-                      <form method="POST" action="{{ route('feed.comments.destroy', $comment) }}"
-                        onsubmit="return confirm('Hapus komentar ini?')">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="text-[11px] text-error hover:underline shrink-0">Hapus</button>
-                      </form>
-                    @endif
-                  </div>
-                  <p class="text-base-content/90 whitespace-pre-line break-words">{{ $comment->body }}</p>
-                </div>
+          @if($commentCount > 0)
+            <div id="comments-preview-{{ $post->id }}" onclick="toggleFeedComments({{ $post->id }})"
+              class="{{ $isCommentsOpen ? 'hidden' : '' }} cursor-pointer space-y-0.5">
+              @if($commentCount > 2)
+                <div class="text-[11px] text-base-content/50">Lihat semua {{ $commentCount }} komentar</div>
+              @endif
+              @foreach($previewComments as $comment)
+                <p class="text-[11px] leading-snug text-base-content/80 line-clamp-2 break-words">
+                  <span class="font-semibold text-base-content">{{ $comment->author_name }}</span>
+                  {{ $comment->body }}
+                </p>
               @endforeach
             </div>
           @endif
 
-          <form method="POST" action="{{ route('feed.comments.store', $post) }}" class="flex items-center gap-2 pt-1">
-            @csrf
-            <input type="text" name="body" required placeholder="Tulis komentar..."
-              class="input input-sm input-bordered rounded-full w-full h-9 bg-base-200 px-3.5">
-            <button type="submit" class="btn btn-sm btn-outline rounded-full h-9 px-4 shrink-0">Kirim</button>
-          </form>
+          <div id="comments-box-{{ $post->id }}" class="{{ $isCommentsOpen ? '' : 'hidden' }} space-y-2 pt-1">
+            @if($commentCount > 0)
+              <div class="space-y-1.5 pl-2 border-l border-base-300">
+                @foreach($post->comments as $comment)
+                  <div class="text-[11px] leading-snug space-y-0.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-1 min-w-0 text-base-content/60">
+                        <span class="font-semibold text-base-content">{{ $comment->author_name }}</span>
+                        @if($comment->source === 'rentspace')
+                          <span class="text-[10px] px-1.5 py-0.2 rounded bg-base-200 border border-base-300">RentSpace</span>
+                        @endif
+                        <span class="text-[10px]">{{ $comment->created_at?->timezone('Asia/Jakarta')->format('d/m H:i') }}</span>
+                      </div>
+                      @if($comment->canBeDeletedBy(auth()->user()))
+                        <form method="POST" action="{{ route('feed.comments.destroy', $comment) }}"
+                          onsubmit="return confirm('Hapus komentar ini?')">
+                          @csrf
+                          @method('DELETE')
+                          <button type="submit" class="text-[10px] text-error hover:underline shrink-0">Hapus</button>
+                        </form>
+                      @endif
+                    </div>
+                    <p class="text-base-content/85 whitespace-pre-line break-words">{{ $comment->body }}</p>
+                  </div>
+                @endforeach
+              </div>
+            @endif
+
+            <form method="POST" action="{{ route('feed.comments.store', $post) }}" class="flex items-center gap-2 pt-0.5">
+              @csrf
+              <input id="comment-input-{{ $post->id }}" type="text" name="body" required placeholder="Tambahkan komentar..."
+                class="input input-xs input-bordered rounded-full w-full h-8 bg-base-200 px-3 text-xs">
+              <button type="submit" class="btn btn-xs btn-ghost text-primary rounded-full h-8 px-3 shrink-0">Kirim</button>
+            </form>
+          </div>
         </div>
       </article>
     @empty
@@ -201,6 +221,20 @@
   });
 </script>
 @endif
+
+<script>
+  function toggleFeedComments(postId) {
+    const box = document.getElementById('comments-box-' + postId);
+    const preview = document.getElementById('comments-preview-' + postId);
+    if (!box) return;
+    const isHidden = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !isHidden);
+    if (preview) preview.classList.toggle('hidden', isHidden);
+    if (isHidden) {
+      document.getElementById('comment-input-' + postId)?.focus();
+    }
+  }
+</script>
 
 @if($directUploadUrl)
 <script>
