@@ -1046,5 +1046,61 @@ class RentalinFlowTest extends TestCase
         \Carbon\Carbon::setTestNow();
 
         \Illuminate\Support\Facades\Http::assertSentCount(2);
+
+        // Visibility & branch scoping check: Branch B staff + Supervisor scoped to Kroya only
+        $branchB = \App\Models\Branch::create(['name' => 'Cilacap', 'code' => 'CLC', 'is_active' => true]);
+        $staffB = \App\Models\User::create([
+            'name' => 'Kasir Cilacap',
+            'email' => 'staffb-att@rentalin.test',
+            'password' => 'password',
+            'role' => 'admin_toko',
+            'branch_id' => $branchB->id,
+        ]);
+        \App\Models\AttendanceLog::create([
+            'user_id' => $staffB->id,
+            'branch_id' => $branchB->id,
+            'work_date' => '2026-12-29',
+            'type' => 'in',
+            'scheduled_time' => '09:00',
+            'actual_time' => '08:55:00',
+            'status' => 'tepat_waktu',
+            'diff_minutes' => 0,
+            'latitude' => -7.72,
+            'longitude' => 109.01,
+            'location_text' => 'Cilacap Kota',
+            'photo_url' => null,
+            'sheet_synced' => true,
+        ]);
+
+        $supervisorKroya = \App\Models\User::create([
+            'name' => 'Supervisor Kroya',
+            'email' => 'sup-att@rentalin.test',
+            'password' => 'password',
+            'role' => 'supervisor',
+        ]);
+        $supervisorKroya->branches()->sync([$branch->id]);
+
+        // Owner sees both Kroya and Cilacap logs
+        $this->actingAs($owner)->get(route('attendance.index', ['from' => '2026-12-01', 'to' => '2026-12-31']))
+            ->assertOk()
+            ->assertSee('Data Absensi Karyawan')
+            ->assertSee('Kasir Kroya')
+            ->assertSee('Kasir Cilacap');
+
+        // Supervisor Kroya sees Kroya ONLY (even if tampering ?user_id=staffB)
+        $this->actingAs($supervisorKroya)->get(route('attendance.index', ['from' => '2026-12-01', 'to' => '2026-12-31']))
+            ->assertOk()
+            ->assertSee('Kasir Kroya')
+            ->assertDontSee('Kasir Cilacap');
+
+        $this->actingAs($supervisorKroya)->get(route('attendance.index', ['from' => '2026-12-01', 'to' => '2026-12-31', 'user_id' => $staffB->id]))
+            ->assertOk()
+            ->assertDontSee('Kasir Cilacap');
+
+        // Admin Toko only sees own history, never other staff
+        $this->actingAs($staffB)->get(route('attendance.index'))
+            ->assertOk()
+            ->assertSee('Riwayat Absensi Saya')
+            ->assertDontSee('Kasir Kroya');
     }
 }

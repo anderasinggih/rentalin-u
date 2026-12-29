@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceLog;
 use App\Models\Branch;
 use App\Models\Setting;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,10 +18,12 @@ use Illuminate\View\View;
 
 class AttendanceController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         $user = Auth::user();
-        $today = Carbon::now('Asia/Jakarta')->toDateString();
+        $canViewTeam = $user->hasBranchScopeSwitcher(); // Owner, Administrator, Supervisor (sesuai cabang)
+        $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
 
         $todayIn = AttendanceLog::query()
             ->where('user_id', $user->id)
@@ -36,27 +39,83 @@ class AttendanceController extends Controller
             ->latest('id')
             ->first();
 
+        $fromDate = (string) $request->query('from', $canViewTeam ? $now->copy()->startOfMonth()->toDateString() : '');
+        $toDate = (string) $request->query('to', $canViewTeam ? $today : '');
+        $filterUserId = $canViewTeam && is_numeric($request->query('user_id')) ? (int) $request->query('user_id') : null;
+        $filterStatus = (string) $request->query('status', 'all');
+        $filterType = (string) $request->query('type', 'all');
+
         $logsQuery = AttendanceLog::query()
             ->with(['user:id,name,role', 'branch:id,name,code'])
             ->orderByDesc('work_date')
             ->orderByDesc('id');
 
-        if ($user->hasBranchScopeSwitcher()) {
+        $teamUsers = collect();
+
+        if ($canViewTeam) {
             BranchContext::applyScope($logsQuery, 'branch_id', $user);
+
+            if ($fromDate !== '') {
+                $logsQuery->whereDate('work_date', '>=', $fromDate);
+            }
+            if ($toDate !== '') {
+                $logsQuery->whereDate('work_date', '<=', $toDate);
+            }
+            if ($filterUserId !== null) {
+                $logsQuery->where('user_id', $filterUserId);
+            }
+            if (in_array($filterStatus, ['tepat_waktu', 'telat', 'pulang_awal'], true)) {
+                $logsQuery->where('status', $filterStatus);
+            } else {
+                $filterStatus = 'all';
+            }
+            if (in_array($filterType, ['in', 'out'], true)) {
+                $logsQuery->where('type', $filterType);
+            } else {
+                $filterType = 'all';
+            }
+
+            $allowedBranchIds = $user->accessibleBranchIds();
+            $teamQuery = User::query()->orderBy('name');
+            if (! $user->isAdministrator()) {
+                $teamQuery->where('role', '!=', 'administrator');
+            }
+            if ($allowedBranchIds !== null) {
+                $teamQuery->where(function ($q) use ($allowedBranchIds) {
+                    $q->whereIn('branch_id', $allowedBranchIds ?: [-1])
+                        ->orWhereHas('branches', fn ($bq) => $bq->whereIn('branches.id', $allowedBranchIds ?: [-1]));
+                });
+            }
+            $teamUsers = $teamQuery->get(['id', 'name', 'role']);
         } else {
             $logsQuery->where('user_id', $user->id);
         }
 
-        $logs = $logsQuery->limit(50)->get();
+        $summary = [
+            'total' => (clone $logsQuery)->count(),
+            'on_time' => (clone $logsQuery)->where('status', 'tepat_waktu')->count(),
+            'late' => (clone $logsQuery)->where('status', 'telat')->count(),
+            'early_out' => (clone $logsQuery)->where('status', 'pulang_awal')->count(),
+        ];
+
+        $logs = $logsQuery->paginate(30)->withQueryString();
         $appsScriptUrl = trim((string) Setting::get('attendance.apps_script_url', ''));
 
         return view('attendance.index', [
             'today' => $today,
+            'canViewTeam' => $canViewTeam,
             'scheduleIn' => $user->effectiveAttendanceIn(),
             'scheduleOut' => $user->effectiveAttendanceOut(),
             'todayIn' => $todayIn,
             'todayOut' => $todayOut,
             'logs' => $logs,
+            'summary' => $summary,
+            'teamUsers' => $teamUsers,
+            'fromDate' => $fromDate,
+            'toDate' => $toDate,
+            'filterUserId' => $filterUserId,
+            'filterStatus' => $filterStatus,
+            'filterType' => $filterType,
             'appsScriptReady' => $appsScriptUrl !== '',
         ]);
     }
@@ -68,7 +127,7 @@ class AttendanceController extends Controller
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'location_text' => ['nullable', 'string', 'max:255'],
-            'photo_base64' => ['required', 'string', 'max:1500000'], // maks ~1MB base64 setelah kompresi client-side
+            'photo_base64' => ['required', 'string', 'max:1500000'],
         ]);
 
         $user = Auth::user();
@@ -92,7 +151,7 @@ class AttendanceController extends Controller
 
         $branchId = $user->isAdminToko()
             ? $user->branch_id
-            : (BranchContext::activeBranchId($user) ?? $user->branch_id);
+            : (BranchContext::activeBranchId($user) ?? $user->branch_id ?? $user->branches()->value('branches.id'));
         $branchName = $branchId
             ? (Branch::query()->whereKey($branchId)->value('name') ?? '-')
             : ($user->hasAllBranches() ? 'Semua Cabang' : 'Cabang');
