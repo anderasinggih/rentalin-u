@@ -35,7 +35,10 @@ class BookingController extends Controller
 
         $days = collect(range(0, 6))->map(fn (int $i) => $windowStart->copy()->addDays($i));
 
-        $units = BranchContext::applyScope(Unit::query()->with('branch')->orderBy('branch_id')->orderBy('name'))->get();
+        $units = Unit::sortForDisplay(
+            BranchContext::applyScope(Unit::query()->with('branch'))->get(),
+            $user->hasBranchScopeSwitcher() && BranchContext::activeBranchId($user) === null
+        );
 
         $calendarBookings = BranchContext::applyScope(
             Booking::query()
@@ -75,9 +78,12 @@ class BookingController extends Controller
             Booking::query()->where('payment_status', 'waiting')
         )->count();
 
-        $allReadyUnits = BranchContext::applyScope(
-            Unit::query()->where('status', 'ready')->whereHas('branch', fn ($q) => $q->where('is_active', true))->orderBy('name')
-        )->get();
+        $allReadyUnits = Unit::sortForDisplay(
+            BranchContext::applyScope(
+                Unit::query()->where('status', 'ready')->whereHas('branch', fn ($q) => $q->where('is_active', true))
+            )->get(),
+            false
+        );
 
         $vouchers = Voucher::query()
             ->with('branches:id,name')
@@ -138,6 +144,7 @@ class BookingController extends Controller
             'return_at' => ['required', 'date', 'after:pickup_at'],
             'daily_rate' => ['required', 'integer', 'min:0'],
             'half_day_rate' => ['nullable', 'integer', 'min:0'],
+            'dp_amount' => ['nullable', 'integer', 'min:0'],
             'raw_text' => ['nullable', 'string'],
         ]);
 
@@ -189,8 +196,26 @@ class BookingController extends Controller
         }
 
         $total = max(0, $subtotal - $discount);
+        $dpAmount = min($total, max(0, (int) ($data['dp_amount'] ?? 0)));
+        $remaining = max(0, $total - $dpAmount);
         $branchCode = strtolower($unit->branch?->code ?? 'rn');
         $token = 'inv-'.$branchCode.'-'.Str::lower(Str::random(8));
+
+        $initialPayStatus = 'unpaid';
+        $paidAt = null;
+        $approvedBy = null;
+        if ($total === 0) {
+            $initialPayStatus = 'paid';
+            $paidAt = now();
+        } elseif ($remaining === 0) {
+            if ($user->isOwner()) {
+                $initialPayStatus = 'paid';
+                $paidAt = now();
+                $approvedBy = $user->id;
+            } else {
+                $initialPayStatus = 'waiting';
+            }
+        }
 
         $booking = Booking::create([
             'invoice_token' => $token,
@@ -206,23 +231,39 @@ class BookingController extends Controller
             'half_day_rate' => $halfDayRate,
             'subtotal' => $subtotal,
             'discount_amount' => $discount,
+            'dp_amount' => $dpAmount,
             'total_amount' => $total,
             'status' => 'booked',
-            'payment_status' => $total === 0 ? 'paid' : 'unpaid',
-            'paid_at' => $total === 0 ? now() : null,
+            'payment_status' => $initialPayStatus,
+            'payment_requested_at' => $initialPayStatus === 'waiting' ? now() : null,
+            'paid_at' => $paidAt,
+            'approved_by' => $approvedBy,
             'raw_text' => $data['raw_text'] ?? null,
         ]);
 
+        if ($initialPayStatus === 'paid' && $total > 0) {
+            MoneyNote::create([
+                'branch_id' => $unit->branch_id,
+                'booking_id' => $booking->id,
+                'created_by' => $user->id,
+                'type' => 'income',
+                'amount' => $total,
+                'payment_method' => 'DP',
+                'trans_date' => now()->toDateString(),
+                'note' => 'DP Lunas '.$unit->name.' - '.$booking->customer_name,
+            ]);
+        }
+
         ActivityRecorder::record(
             'booking.created',
-            "Membuat pesanan {$booking->customer_name} ({$unit->name}) total Rp ".number_format($total, 0, ',', '.'),
+            "Membuat pesanan {$booking->customer_name} ({$unit->name}) total Rp ".number_format($total, 0, ',', '.').($dpAmount > 0 ? ' (DP Rp '.number_format($dpAmount, 0, ',', '.').')' : ''),
             $unit->branch_id
         );
 
-        // Semua pembayaran lewat QRIS dinamis: langsung arahkan ke halaman bayar.
-        if ($total > 0) {
+        // Semua sisa pembayaran lewat QRIS dinamis: langsung arahkan ke halaman bayar.
+        if ($remaining > 0) {
             return redirect()->route('bookings.pay', $booking)
-                ->with('status', "Pesanan {$booking->customer_name} tersimpan. Silakan lanjutkan pembayaran QRIS.");
+                ->with('status', "Pesanan {$booking->customer_name} tersimpan. Kurang Rp ".number_format($remaining, 0, ',', '.').' — silakan lanjutkan pembayaran QRIS.');
         }
 
         return redirect()->route('bookings.index')->with('status', "Pesanan {$booking->customer_name} tersimpan.");
@@ -236,9 +277,10 @@ class BookingController extends Controller
         $static = (string) ($booking->branch?->qris_static ?? '');
         $qrisReady = Qris::isValid($static);
         $payload = null;
+        $remaining = $booking->remainingAmount();
 
-        if ($qrisReady && $booking->payment_status !== 'paid' && $booking->total_amount > 0) {
-            $payload = Qris::toDynamic($static, (int) $booking->total_amount);
+        if ($qrisReady && $booking->payment_status !== 'paid' && $remaining > 0) {
+            $payload = Qris::toDynamic($static, $remaining);
         }
 
         return view('bookings.pay', [
@@ -262,9 +304,11 @@ class BookingController extends Controller
             'payment_requested_at' => now(),
         ]);
 
+        $remaining = $booking->remainingAmount();
+
         ActivityRecorder::record(
             'payment.requested',
-            "Mengajukan ACC pembayaran QRIS {$booking->customer_name} (Rp ".number_format($booking->total_amount, 0, ',', '.').')',
+            "Mengajukan ACC pembayaran QRIS {$booking->customer_name} (Rp ".number_format($remaining, 0, ',', '.').')',
             $booking->branch_id
         );
 
@@ -280,8 +324,9 @@ class BookingController extends Controller
         }
 
         $booking->loadMissing('unit');
+        $remaining = $booking->remainingAmount();
 
-        DB::transaction(function () use ($booking) {
+        DB::transaction(function () use ($booking, $remaining) {
             $booking->update([
                 'payment_status' => 'paid',
                 'paid_at' => now(),
@@ -289,22 +334,45 @@ class BookingController extends Controller
             ]);
 
             if ($booking->total_amount > 0 && ! $booking->moneyNotes()->where('type', 'income')->exists()) {
-                MoneyNote::create([
-                    'branch_id' => $booking->branch_id,
-                    'booking_id' => $booking->id,
-                    'created_by' => Auth::id(),
-                    'type' => 'income',
-                    'amount' => (int) $booking->total_amount,
-                    'payment_method' => 'QRIS',
-                    'trans_date' => now()->toDateString(),
-                    'note' => 'Pembayaran QRIS '.($booking->unit?->name ?? '').' - '.$booking->customer_name,
-                ]);
+                if ($booking->dp_amount > 0 && $remaining > 0) {
+                    MoneyNote::create([
+                        'branch_id' => $booking->branch_id,
+                        'booking_id' => $booking->id,
+                        'created_by' => Auth::id(),
+                        'type' => 'income',
+                        'amount' => (int) $booking->dp_amount,
+                        'payment_method' => 'DP',
+                        'trans_date' => now()->toDateString(),
+                        'note' => 'DP '.($booking->unit?->name ?? '').' - '.$booking->customer_name,
+                    ]);
+                    MoneyNote::create([
+                        'branch_id' => $booking->branch_id,
+                        'booking_id' => $booking->id,
+                        'created_by' => Auth::id(),
+                        'type' => 'income',
+                        'amount' => $remaining,
+                        'payment_method' => 'QRIS',
+                        'trans_date' => now()->toDateString(),
+                        'note' => 'Pelunasan QRIS '.($booking->unit?->name ?? '').' - '.$booking->customer_name,
+                    ]);
+                } else {
+                    MoneyNote::create([
+                        'branch_id' => $booking->branch_id,
+                        'booking_id' => $booking->id,
+                        'created_by' => Auth::id(),
+                        'type' => 'income',
+                        'amount' => (int) $booking->total_amount,
+                        'payment_method' => $booking->dp_amount >= $booking->total_amount ? 'DP' : 'QRIS',
+                        'trans_date' => now()->toDateString(),
+                        'note' => 'Pembayaran '.($booking->dp_amount >= $booking->total_amount ? 'DP ' : 'QRIS ').($booking->unit?->name ?? '').' - '.$booking->customer_name,
+                    ]);
+                }
             }
         });
 
         ActivityRecorder::record(
             'payment.approved',
-            "ACC pembayaran QRIS {$booking->customer_name} (Rp ".number_format($booking->total_amount, 0, ',', '.').')',
+            "ACC pembayaran QRIS {$booking->customer_name} (Rp ".number_format($remaining > 0 ? $remaining : $booking->total_amount, 0, ',', '.').')',
             $booking->branch_id
         );
 
@@ -389,12 +457,13 @@ class BookingController extends Controller
 
         $static = (string) ($booking->branch?->qris_static ?? '');
         $qrisPayload = null;
+        $remaining = $booking->remainingAmount();
 
         if ($booking->payment_status === 'unpaid'
             && $booking->status !== 'cancelled'
-            && $booking->total_amount > 0
+            && $remaining > 0
             && Qris::isValid($static)) {
-            $qrisPayload = Qris::toDynamic($static, (int) $booking->total_amount);
+            $qrisPayload = Qris::toDynamic($static, $remaining);
         }
 
         return view('invoice.show', [

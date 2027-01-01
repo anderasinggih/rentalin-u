@@ -86,31 +86,36 @@
                 $placed = [];
 
                 foreach ($unitBookings as $b) {
+                    $snapStart = $b->pickup_at->copy()->startOfDay();
+                    $snapEnd = $b->return_at->format('H:i:s') === '00:00:00' && $b->return_at->gt($snapStart)
+                        ? $b->return_at->copy()->startOfDay()
+                        : $b->return_at->copy()->startOfDay()->addDay();
+
                     $lane = -1;
                     foreach ($laneEnds as $idx => $endTime) {
-                        if ($endTime->lte($b->pickup_at)) {
+                        if ($endTime->lte($snapStart)) {
                             $lane = $idx;
-                            $laneEnds[$idx] = $b->return_at;
+                            $laneEnds[$idx] = $snapEnd;
                             break;
                         }
                     }
                     if ($lane === -1) {
                         $lane = count($laneEnds);
-                        $laneEnds[] = $b->return_at;
+                        $laneEnds[] = $snapEnd;
                     }
 
-                    $clampedStart = $b->pickup_at->lt($windowStart) ? $windowStart : $b->pickup_at;
-                    $clampedEnd = $b->return_at->gt($windowEnd) ? $windowEnd : $b->return_at;
+                    $clampedStart = $snapStart->lt($windowStart) ? $windowStart : $snapStart;
+                    $clampedEnd = $snapEnd->gt($windowEnd) ? $windowEnd : $snapEnd;
                     $leftPct = ($windowStart->diffInSeconds($clampedStart) / $totalSeconds) * 100;
-                    $widthPct = max(3, ($clampedStart->diffInSeconds($clampedEnd) / $totalSeconds) * 100);
+                    $widthPct = max(100 / 7, ($clampedStart->diffInSeconds($clampedEnd) / $totalSeconds) * 100);
 
                     $placed[] = [
                         'booking' => $b,
                         'lane' => $lane,
                         'left' => $leftPct,
                         'width' => $widthPct,
-                        'clipLeft' => $b->pickup_at->lt($windowStart),
-                        'clipRight' => $b->return_at->gt($windowEnd),
+                        'clipLeft' => $snapStart->lt($windowStart),
+                        'clipRight' => $snapEnd->gt($windowEnd),
                     ];
                 }
 
@@ -149,12 +154,14 @@
                               : ($b->payment_status === 'paid' ? 'bg-success text-success-content' : 'bg-warning text-warning-content'));
                       $roundClass = ($item['clipLeft'] ? 'rounded-l-none' : 'rounded-l-lg') . ' ' . ($item['clipRight'] ? 'rounded-r-none' : 'rounded-r-lg');
                       $topPx = 6 + ($item['lane'] * 36);
+                      $padL = $item['clipLeft'] ? 0 : 2;
+                      $padR = $item['clipRight'] ? 0 : 2;
                       $barHref = $b->payment_status !== 'paid' ? route('bookings.pay', $b) : $b->publicInvoiceUrl();
                     @endphp
                     <a
                       href="{{ $barHref }}"
                       @if($b->payment_status === 'paid') target="_blank" @endif
-                      style="left: {{ number_format($item['left'], 3, '.', '') }}%; width: {{ number_format($item['width'], 3, '.', '') }}%; top: {{ $topPx }}px; height: 30px;"
+                      style="left: calc({{ number_format($item['left'], 4, '.', '') }}% + {{ $padL }}px); width: calc({{ number_format($item['width'], 4, '.', '') }}% - {{ $padL + $padR }}px); top: {{ $topPx }}px; height: 30px;"
                       class="absolute z-10 px-2.5 flex items-center justify-between gap-2 overflow-hidden text-xs {{ $barClass }} {{ $roundClass }}"
                       title="{{ $b->customer_name }} ({{ $b->pickup_at->format('d M H:i') }} – {{ $b->return_at->format('d M H:i') }})"
                     >
@@ -234,6 +241,12 @@
                       {{ $b->voucher ? $b->voucher->code.' • ' : '' }}-Rp {{ number_format($b->discount_amount, 0, ',', '.') }}
                     </div>
                   @endif
+                  @if($b->dp_amount > 0)
+                    <div class="text-[11px] opacity-70">DP Rp {{ number_format($b->dp_amount, 0, ',', '.') }}</div>
+                    @if($b->payment_status !== 'paid' && $b->remainingAmount() > 0)
+                      <div class="text-[11px] font-semibold text-warning">Kurang Rp {{ number_format($b->remainingAmount(), 0, ',', '.') }}</div>
+                    @endif
+                  @endif
                 </td>
                 <td class="whitespace-nowrap">
                   @if($b->status === 'returned')
@@ -256,7 +269,7 @@
                         <a href="{{ route('bookings.pay', $b) }}" class="btn btn-xs btn-warning rounded-full">Bayar QRIS</a>
                       @elseif($b->status === 'booked' && $b->payment_status === 'waiting')
                         @if(auth()->user()->isOwner())
-                          <form method="POST" action="{{ route('bookings.pay.approve', $b) }}" onsubmit="return confirm('Pastikan dana Rp {{ number_format($b->total_amount, 0, ',', '.') }} sudah masuk. ACC pembayaran?')">
+                          <form method="POST" action="{{ route('bookings.pay.approve', $b) }}" onsubmit="return confirm('Pastikan dana Rp {{ number_format($b->remainingAmount(), 0, ',', '.') }} sudah masuk. ACC pembayaran?')">
                             @csrf
                             <button type="submit" class="btn btn-xs btn-primary rounded-full">ACC Bayar</button>
                           </form>
@@ -379,9 +392,15 @@
           </div>
         </div>
 
-        <div>
-          <label class="text-xs opacity-60 pl-1">Voucher Promo</label>
-          <select id="bfVoucher" name="voucher_id" onchange="recalcSummary()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs opacity-60 pl-1">Voucher Promo</label>
+            <select id="bfVoucher" name="voucher_id" onchange="recalcSummary()" class="select select-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5"></select>
+          </div>
+          <div>
+            <label class="text-xs opacity-60 pl-1">Sudah DP (Rp)</label>
+            <input id="bfDp" name="dp_amount" type="number" min="0" step="5000" placeholder="0" oninput="recalcSummary()" class="input input-sm bg-base-100 border border-base-300 rounded-xl w-full mt-0.5" />
+          </div>
         </div>
 
         <!-- Rincian Hitungan Live -->
@@ -404,8 +423,16 @@
           </div>
           <div id="sumVoucherNote" class="text-[11px] text-warning hidden"></div>
           <div class="flex justify-between items-baseline pt-2 mt-1 border-t border-base-300">
-            <span class="font-bold text-sm">Total Bayar</span>
-            <span id="sumTotal" class="font-bold text-base">Rp 0</span>
+            <span class="font-semibold">Total Sewa</span>
+            <span id="sumTotal" class="font-bold text-sm">Rp 0</span>
+          </div>
+          <div id="sumDpRow" class="flex justify-between text-info hidden">
+            <span>Sudah DP</span>
+            <span id="sumDpVal" class="font-semibold">- Rp 0</span>
+          </div>
+          <div id="sumRemainingRow" class="flex justify-between items-baseline hidden">
+            <span class="font-bold text-sm">Kurang Bayar</span>
+            <span id="sumRemaining" class="font-bold text-base text-warning">Rp 0</span>
           </div>
         </div>
 
@@ -444,6 +471,7 @@
     document.getElementById('waPasteBox').value = '';
     document.getElementById('bfName').value = '';
     document.getElementById('bfPhone').value = '';
+    document.getElementById('bfDp').value = '';
 
     const brEl = document.getElementById('bfBranch');
     if (branchId && brEl.tagName === 'SELECT') brEl.value = String(branchId);
@@ -501,6 +529,8 @@
       document.getElementById('sumTotal').textContent = 'Rp 0';
       document.getElementById('sumDiscountRow').classList.add('hidden');
       document.getElementById('sumVoucherNote').classList.add('hidden');
+      document.getElementById('sumDpRow').classList.add('hidden');
+      document.getElementById('sumRemainingRow').classList.add('hidden');
       return;
     }
 
@@ -548,6 +578,9 @@
     }
 
     const total = Math.max(0, subtotal - discount);
+    const rawDp = Math.max(0, Number(document.getElementById('bfDp').value || 0));
+    const dp = Math.min(total, rawDp);
+    const remaining = Math.max(0, total - dp);
     const daysTxt = hours >= 24 ? ` (${(hours / 24).toFixed(hours % 24 === 0 ? 0 : 1)} hari)` : '';
 
     document.getElementById('sumDuration').textContent = `${hours} jam${daysTxt}`;
@@ -555,6 +588,20 @@
     document.getElementById('sumTierRow').classList.toggle('hidden', !tierTxt);
     document.getElementById('sumSubtotal').textContent = fmtRp(subtotal);
     document.getElementById('sumTotal').textContent = fmtRp(total);
+
+    const dpRow = document.getElementById('sumDpRow');
+    const remRow = document.getElementById('sumRemainingRow');
+    if (dp > 0) {
+      dpRow.classList.remove('hidden');
+      remRow.classList.remove('hidden');
+      document.getElementById('sumDpVal').textContent = `- ${fmtRp(dp)}`;
+      const remEl = document.getElementById('sumRemaining');
+      remEl.textContent = remaining === 0 ? 'Rp 0 (Lunas)' : fmtRp(remaining);
+      remEl.className = remaining === 0 ? 'font-bold text-base text-success' : 'font-bold text-base text-warning';
+    } else {
+      dpRow.classList.add('hidden');
+      remRow.classList.add('hidden');
+    }
 
     const dRow = document.getElementById('sumDiscountRow');
     if (vc && discount > 0) {

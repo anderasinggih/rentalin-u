@@ -61,9 +61,19 @@
           </div>
         @endif
         <div class="flex justify-between items-baseline pt-3 border-t border-base-300">
-          <span class="font-bold text-sm">Total Bayar</span>
+          <span class="font-bold text-sm">Total Sewa</span>
           <span class="font-bold text-lg">Rp {{ number_format($booking->total_amount, 0, ',', '.') }}</span>
         </div>
+        @if($booking->dp_amount > 0)
+          <div class="flex justify-between text-info">
+            <span>Sudah DP</span>
+            <span class="font-semibold">- Rp {{ number_format($booking->dp_amount, 0, ',', '.') }}</span>
+          </div>
+          <div class="flex justify-between items-baseline pt-1">
+            <span class="font-bold text-sm">Kurang Bayar</span>
+            <span class="font-bold text-lg text-warning">Rp {{ number_format($booking->remainingAmount(), 0, ',', '.') }}</span>
+          </div>
+        @endif
       </div>
     </div>
 
@@ -72,7 +82,7 @@
     @elseif($qrisPayload)
       <div class="bg-base-200 border border-base-300 rounded-3xl p-5 space-y-3 text-center no-print">
         <div class="text-sm font-bold">Bayar via QRIS</div>
-        <div class="text-xs opacity-65">{{ $merchant ?? 'Merchant' }} • Rp {{ number_format($booking->total_amount, 0, ',', '.') }}</div>
+        <div class="text-xs opacity-65">{{ $merchant ?? 'Merchant' }} • Rp {{ number_format($booking->remainingAmount(), 0, ',', '.') }}</div>
         <div class="inline-block bg-white p-3 rounded-2xl">
           <canvas id="qrCanvas" data-payload="{{ $qrisPayload }}"></canvas>
         </div>

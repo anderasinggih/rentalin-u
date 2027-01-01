@@ -67,7 +67,10 @@ class SettingsController extends Controller
             $unitStatus = 'all';
         }
 
-        $units = $unitsQuery->get();
+        $units = Unit::sortForDisplay(
+            $unitsQuery->get(),
+            $user->hasBranchScopeSwitcher() && $activeBranchId === null && $unitBranch === null
+        );
 
         $allowedBranchIds = $user->accessibleBranchIds();
         $vouchersQuery = Voucher::query()->with('branches:id,name,code')->orderByDesc('id');

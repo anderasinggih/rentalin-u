@@ -7,6 +7,7 @@
     $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.');
     $isOwner = auth()->user()->isOwner();
     $isReadOnly = auth()->user()->isSupervisor();
+    $remaining = $booking->remainingAmount();
   @endphp
 
   <section class="max-w-md mx-auto space-y-4">
@@ -23,7 +24,11 @@
       @if($booking->discount_amount > 0)
         <div class="px-4 py-2.5 flex justify-between gap-3 text-success"><span>Voucher {{ $booking->voucher ? '('.$booking->voucher->code.')' : '' }}</span><span class="font-semibold">- {{ $rp($booking->discount_amount) }}</span></div>
       @endif
-      <div class="px-4 py-3 flex justify-between items-baseline gap-3"><span class="font-bold">Total Bayar</span><span class="font-bold text-lg">{{ $rp($booking->total_amount) }}</span></div>
+      <div class="px-4 py-3 flex justify-between items-baseline gap-3"><span class="font-bold">Total Sewa</span><span class="font-bold text-lg">{{ $rp($booking->total_amount) }}</span></div>
+      @if($booking->dp_amount > 0)
+        <div class="px-4 py-2.5 flex justify-between gap-3 text-info"><span>Sudah DP</span><span class="font-semibold">- {{ $rp($booking->dp_amount) }}</span></div>
+        <div class="px-4 py-3 flex justify-between items-baseline gap-3"><span class="font-bold">Kurang Bayar</span><span class="font-bold text-lg text-warning">{{ $rp($remaining) }}</span></div>
+      @endif
     </div>
 
     @if($booking->payment_status === 'paid')
@@ -45,7 +50,7 @@
     @else
       <div class="bg-base-200 border border-base-300 rounded-2xl p-5 text-center space-y-3">
         <div class="text-sm font-bold">Scan untuk membayar</div>
-        <div class="text-xs opacity-65">{{ $merchant ?? 'Merchant' }} • {{ $rp($booking->total_amount) }}</div>
+        <div class="text-xs opacity-65">{{ $merchant ?? 'Merchant' }} • {{ $rp($remaining) }}</div>
         <div class="inline-block bg-white p-3 rounded-2xl">
           <canvas id="qrCanvas" data-payload="{{ $qrisPayload }}"></canvas>
         </div>

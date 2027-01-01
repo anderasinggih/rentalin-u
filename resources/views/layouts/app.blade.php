@@ -17,7 +17,7 @@
 <body class="bg-base-100 text-base-content min-h-screen pb-24 md:pb-12">
 
   <!-- TOP HEADER (Minimal di Mobile anti-overflow, Lengkap di Desktop) -->
-  <header class="sticky top-0 z-30 bg-base-100 border-b border-base-300 no-print">
+  <header class="sticky top-0 z-30 bg-base-100 border-b border-base-300 ios-topbar no-print">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
       <!-- Left: Brand (+ Branch subtitle on mobile, Nav links on desktop) -->
       <div class="flex items-center gap-4 min-w-0">

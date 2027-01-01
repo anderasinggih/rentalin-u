@@ -49,11 +49,14 @@ class RecapController extends Controller
             $user
         )->get();
 
-        $units = BranchContext::applyScope(
-            Unit::query()->with('branch')->orderBy('branch_id')->orderBy('name'),
-            'branch_id',
-            $user
-        )->get();
+        $units = Unit::sortForDisplay(
+            BranchContext::applyScope(
+                Unit::query()->with('branch'),
+                'branch_id',
+                $user
+            )->get(),
+            $user->hasBranchScopeSwitcher() && $activeBranchId === null
+        );
 
         $totalIn = (int) $notes->where('type', 'income')->sum('amount');
         $qrisIn = (int) $notes->where('type', 'income')->where('payment_method', 'QRIS')->sum('amount');

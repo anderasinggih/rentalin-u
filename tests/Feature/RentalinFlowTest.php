@@ -1103,4 +1103,73 @@ class RentalinFlowTest extends TestCase
             ->assertSee('Riwayat Absensi Saya')
             ->assertDontSee('Kasir Kroya');
     }
+
+    public function test_calendar_date_snap_unit_ordering_dp_balance_and_safe_top(): void
+    {
+        Branch::where('code', 'PWT')->update(['qris_static' => $this->staticQris()]);
+
+        $pwt = Branch::where('code', 'PWT')->firstOrFail();
+        $owner = User::where('email', 'owner@rentalin.test')->firstOrFail();
+        $adminPwt = User::where('email', 'pwt@rentalin.test')->firstOrFail();
+
+        // Tambahkan iPhone XR -> harus muncul sebelum iPhone 11 di kalender
+        $xrUnit = Unit::create(['branch_id' => $pwt->id, 'name' => 'iPhone XR Hitam', 'daily_rate' => 60000, 'status' => 'ready']);
+        $ip13Unit = Unit::where('name', 'iPhone 13 Pink #2')->firstOrFail();
+
+        // Pesanan mulai jam 12:00 selama 24 jam + DP Rp 50.000 dari total Rp 100.000
+        $dayStart = now()->addDays(4)->startOfDay();
+        $pickup = $dayStart->copy()->setTime(12, 0);
+        $return = $dayStart->copy()->addDay()->setTime(12, 0);
+
+        $this->actingAs($adminPwt)->post(route('bookings.store'), [
+            'unit_id' => $ip13Unit->id,
+            'customer_name' => 'Bayu DP50',
+            'customer_phone' => '081234009988',
+            'pickup_at' => $pickup->format('Y-m-d\TH:i'),
+            'return_at' => $return->format('Y-m-d\TH:i'),
+            'daily_rate' => 100000,
+            'dp_amount' => 50000,
+        ]);
+
+        $booking = Booking::where('customer_name', 'Bayu DP50')->firstOrFail();
+        $this->assertSame(100000, (int) $booking->total_amount);
+        $this->assertSame(50000, (int) $booking->dp_amount);
+        $this->assertSame(50000, $booking->remainingAmount());
+
+        // QRIS dinamis hanya menagih sisa kurang Rp 50.000
+        $dynamic50k = Qris::toDynamic($this->staticQris(), 50000);
+        $this->actingAs($adminPwt)->get(route('bookings.pay', $booking))
+            ->assertOk()
+            ->assertSee('Sudah DP')
+            ->assertSee('Kurang Bayar')
+            ->assertSee('Rp 50.000')
+            ->assertSee($dynamic50k);
+
+        $this->get(route('invoice.public', $booking->invoice_token))
+            ->assertOk()
+            ->assertSee('Kurang Bayar')
+            ->assertSee($dynamic50k);
+
+        // Kalender snap di tanggal penuh (0% offset di tanggal mulai, 28.5714% lebar untuk 2 hari) & unit XR sebelum 11 & topbar safe-area
+        $calRes = $this->actingAs($adminPwt)->get(route('bookings.index', ['start' => $dayStart->toDateString()]));
+        $calRes->assertOk()
+            ->assertSee('ios-topbar', false)
+            ->assertSee('DP Rp 50.000')
+            ->assertSee('Kurang Rp 50.000')
+            ->assertSee('left: calc(0.0000% + 2px); width: calc(28.5714% - 4px);', false);
+
+        $html = $calRes->getContent();
+        $posXr = strpos($html, 'iPhone XR Hitam');
+        $pos11 = strpos($html, 'iPhone 11 128GB Hitam #1');
+        $pos13 = strpos($html, 'iPhone 13 Pink #2');
+        $pos15 = strpos($html, 'iPhone 15 Pro Natural');
+        $this->assertNotFalse($posXr);
+        $this->assertTrue($posXr < $pos11 && $pos11 < $pos13 && $pos13 < $pos15, 'Unit ordering failed on calendar');
+
+        // Owner ACC pelunasan -> tercatat DP 50rb + Pelunasan QRIS 50rb = total 100rb
+        $this->actingAs($owner)->post(route('bookings.pay.approve', $booking))->assertRedirect();
+        $this->assertSame('paid', $booking->fresh()->payment_status);
+        $this->assertDatabaseHas('money_notes', ['booking_id' => $booking->id, 'amount' => 50000, 'payment_method' => 'DP']);
+        $this->assertDatabaseHas('money_notes', ['booking_id' => $booking->id, 'amount' => 50000, 'payment_method' => 'QRIS']);
+    }
 }

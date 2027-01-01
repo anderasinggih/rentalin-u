@@ -107,6 +107,16 @@ html, body {
     padding-inline: 0.625rem;
 }
 
+.ios-topbar {
+    padding-top: max(0.35rem, env(safe-area-inset-top));
+}
+
+@media (display-mode: standalone) {
+    .ios-topbar {
+        padding-top: max(1.25rem, env(safe-area-inset-top));
+    }
+}
+
 .ios-tabbar {
     padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
 }
